@@ -1,4 +1,15 @@
-"""Řízení průjezdu sadem z měření LiDARu a odhadu lokální polohy."""
+"""Řízení meandrového průjezdu dronu ovocným sadem.
+
+NavigaceSadu.krok přijímá boční vzdálenosti z LiDARu, odhad lokální
+polohy (x, y, yaw) a aktuální čas. Vrací požadovanou dopřednou, boční
+a úhlovou rychlost v souřadném systému dronu.
+
+V řádku se dron centruje podle vzdálenosti od stromů. Po potvrzení
+konce řádku automat naplánuje výjezd, boční přesun, otočku o 180°
+a nájezd do sousedního řádku. Do dalšího stavu přejde, až čerstvá
+měření potvrdí polohu a natočení v toleranci. Při ztrátě měření nebo
+překročení časového limitu vrátí nulový povel a zablokuje další pohyb.
+"""
 
 from dataclasses import dataclass
 from enum import Enum, auto
