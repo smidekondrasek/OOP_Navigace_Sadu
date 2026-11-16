@@ -3,6 +3,8 @@
 NavigaceSadu.krok přijímá boční vzdálenosti z LiDARu, odhad lokální
 polohy (x, y, yaw) a aktuální čas. Vrací požadovanou dopřednou, boční
 a úhlovou rychlost v souřadném systému dronu.
+Polohu ve skutečném toku dat poskytuje OptickyTok. Uzel ROS 2
+i offline simulace používají stejný řadič.
 
 V řádku se dron centruje podle vzdálenosti od stromů. Po potvrzení
 konce řádku automat naplánuje výjezd, boční přesun, otočku o 180°

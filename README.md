@@ -6,12 +6,19 @@ Semestrální projekt navazuje na navigační skript z bakalářské práce Ond�
 
 - `dron_launch/test_sad.py` obsahuje třídu `NavigaceSadu`. Vstupem jsou boční vzdálenosti a lokální poloha. Výstupem je požadavek na rychlost v osách dronu.
 - `dron_launch/opticky_tok.py` obsahuje třídu `OptickyTok`. Z dvojic snímků odhaduje polohu a natočení pro navigaci.
-- `tests/test_navigace.py` ověřuje sekvenci manévrů, reakci na snos a ztrátu měření.
-- `tests/test_opticky_tok.py` ověřuje metrický posun, změnu výšky, otočku i ztrátu obrazových dat.
+- `dron_launch/ros_navigace.py` propojuje navigaci s obrazem, výškoměrem a LiDARem v ROS 2. Převod skenu je v `lidar.py`.
+- `dron_launch/simulace.py` spouští meandr bez dronu na syntetických snímcích.
+- `tests/` ověřuje regulaci, optický odhad, převod skenu a celý průjezd.
 
 LiDAR řídí centrování a potvrzuje konec řádku. Od místa výjezdu se odvodí cíle pro výjezd, boční přesun, otočku a nájezd. Každý krok vyhodnotí chybu x, y a yaw. Do další fáze lze přejít po potvrzení polohy a natočení v toleranci čerstvými měřeními. Čas slouží k potvrzení detekce a jako limit pro přerušení manévru. Při ztrátě měření řadič vrací nulový požadavek a přechází do stavu poruchy.
 
-`NavigaceSadu` zapouzdřuje stav automatu a průběh manévru. Třídy `Poloha`, `BocniVzdalenosti`, `Povel` a `Nastaveni` definují rozhraní řadiče. Vstupní yaw je spojitý v radiánech, takže například 179° → 181° představuje změnu o 2°.
+## Návrh tříd
+
+- **Zapouzdření.** `NavigaceSadu` spravuje stav automatu, cíle a časové pojistky. Měření přijímá přes `krok` a stav zveřejňuje přes vlastnost `stav`. `OptickyTok` spravuje referenční snímek, kvalitu a integrovanou polohu. Třídy `Poloha`, `BocniVzdalenosti`, `Povel` a `Nastaveni` nesou data mezi objekty. Yaw je spojitý v radiánech, takže 179° → 181° představuje změnu o 2°.
+- **Kompozice.** `UzelNavigaceSadu` obsahuje vlastní instance `OptickyTok` a `NavigaceSadu`. Výsledný odhad předá řadiči jako `Poloha`. Stejnou dvojici používá offline simulace s objektem `ModelDronu`, který vytváří měření a reaguje na povely.
+- **Dědičnost.** `UzelNavigaceSadu` dědí od `rclpy.node.Node`. Přes `super().__init__()` inicializuje uzel a zděděnými metodami registruje parametry, odběry, publikování a časovač.
+
+Konstrukce instancí, metody a dědičnost odpovídají tématům cvičení. [Cvičení OOP na ČVUT](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/tree/master/resources/labs)
 
 ## Spuštění testů
 
@@ -20,7 +27,11 @@ V kořeni projektu spusť s Pythonem 3.10 nebo novějším:
 ```sh
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
+python -m dron_launch.simulace
+python -m dron_launch.simulace --vypadek
 ```
+
+První simulace vypíše přechody mezi všemi stavy včetně návratu k centrování. Model má konstantní boční snos 0,03 m/s. Druhá simulace zatemní kameru po výjezdu a ověří poruchu s nulovým výstupem. Obraz i pohyb jsou syntetické. Chyba odhadu ve výpisu je rozdíl proti skutečné poloze modelu v tomto scénáři.
 
 ## Optický tok
 
@@ -32,4 +43,24 @@ Odhad kontroluje počet, podíl a rozložení bodů souhlasících s modelem a m
 
 ## Připojení k ROS 2
 
-ArduCopter v `GUIDED_NOGPS` přijímá cíle orientace. Pro stávající typ rychlostního povelu připadá v úvahu `GUIDED` s platnou lokální polohou z navigace bez GPS. Integrace ROS 2, funkce s letovou jednotkou a přesnost ve větru zůstávají k ověření. Viz [ArduPilot – Copter Commands in Guided Mode](https://ardupilot.org/dev/docs/copter-commands-in-guided-mode.html) a [Non-GPS Navigation](https://ardupilot.org/copter/docs/common-non-gps-navigation-landing-page.html).
+Pro ROS 2 Humble na Ubuntu nainstaluj balíky `ros-humble-cv-bridge`,
+`ros-humble-message-filters`, `python3-opencv` a `python3-numpy`. Použij systémový
+Python ROS 2. Hodnoty parametrů níže patří syntetické kameře, pro vlastní snímky dosaď její kalibraci.
+
+```sh
+source /opt/ros/humble/setup.bash
+python3 -m dron_launch.ros_navigace --ros-args \
+  -p fx:=250.0 -p fy:=255.0 -p cx:=128.0 -p cy:=96.0
+```
+
+| Téma | Zpráva | Význam |
+| --- | --- | --- |
+| `/kamera_dolu/image_rect` | `sensor_msgs/Image` | Rektifikovaný obraz kamery směrem k zemi |
+| `/vyska_nad_zemi` | `sensor_msgs/Range` | Výška nad zemí v metrech |
+| `/scan` | `sensor_msgs/LaserScan` | Planární sken s údaji o úhlovém kroku |
+| `/navigace_sadu/diagnosticky_povel` | `geometry_msgs/TwistStamped` | x dopředu, y doleva, kladné yaw doleva |
+| `/navigace_sadu/stav` | `std_msgs/String` | Stav automatu |
+
+Uzel páruje obraz a výšku s rozdílem časových značek do 50 ms. Všechna měření musejí používat stejný čas jako uzel. Při přehrávání záznamu s publikovaným `/clock` použij `-p use_sim_time:=true`. LiDAR má ve výchozím nastavení osu x shodnou s osou x dronu. Pro jinou montáž nastav `natoceni_lidaru_deg`, kladně doleva. Dosah LiDARu musí přesahovat práh pro detekci konce řádku 3 m.
+
+Výstup uzlu je určený pro diagnostiku a simulaci. ArduCopter přijímá v `GUIDED_NOGPS` cíle orientace. Pro rychlostní povely by byla potřeba samostatná integrace s `GUIDED` a platnou lokální navigací. Ověření proběhlo offline na Windows. Spuštění samotného ROS 2 uzlu, letový kontrolér a přesnost v reálném sadu zůstávají k ověření. [ArduPilot – Guided Mode](https://ardupilot.org/dev/docs/copter-commands-in-guided-mode.html) · [Navigace bez GPS](https://ardupilot.org/copter/docs/common-non-gps-navigation-landing-page.html)
