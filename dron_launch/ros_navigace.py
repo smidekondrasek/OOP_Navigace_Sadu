@@ -4,6 +4,8 @@ Uzel páruje snímky kamery s měřením výšky podle časových značek,
 ze skenu vybírá vzdálenosti vlevo a vpravo a v pravidelné smyčce
 volá řadič. Publikuje diagnostický požadavek v osách dronu a stav
 automatu. Výstup sleduje simulátor nebo operátor při přehrávání.
+Centrování využívá pouze LiDAR. Chyba kamery během centrování
+obnoví odhad pro příští výjezd. Během manévru přeruší navigaci.
 """
 
 import math
@@ -40,7 +42,6 @@ class UzelNavigaceSadu(Node):
         self._poloha = None
         self._lidar = None
         self._stav = None
-        self._uz_bezel = False
         self._ramec = self.declare_parameter("ramec_dronu", "base_link").value
         natoceni = self.declare_parameter("natoceni_lidaru_deg", 0.0).value
         self._natoceni_lidaru = math.radians(natoceni)
@@ -84,7 +85,7 @@ class UzelNavigaceSadu(Node):
 
     def _chyba_vstupu(self, duvod):
         self._poloha = None
-        if self._uz_bezel:
+        if self._navigace.probiha_manevr:
             self._navigace.prerus(duvod)
         else:
             self._odhad.reset()
@@ -92,7 +93,6 @@ class UzelNavigaceSadu(Node):
     def _krok(self):
         ted = self.get_clock().now()
         povel = self._navigace.krok(ted.nanoseconds * 1e-9, self._lidar, self._poloha)
-        self._uz_bezel |= povel.vx != 0.0
         stav = self._navigace.stav.name
         if stav != self._stav:
             duvod = self._navigace.duvod_poruchy

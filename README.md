@@ -10,7 +10,9 @@ Semestrální projekt navazuje na navigační skript z bakalářské práce Ond�
 - `dron_launch/simulace.py` spouští meandr bez dronu na syntetických snímcích.
 - `tests/` ověřuje regulaci, optický odhad, převod skenu a celý průjezd.
 
-LiDAR řídí centrování a potvrzuje konec řádku. Od místa výjezdu se odvodí cíle pro výjezd, boční přesun, otočku a nájezd. Každý krok vyhodnotí chybu x, y a yaw. Do další fáze lze přejít po potvrzení polohy a natočení v toleranci čerstvými měřeními. Čas slouží k potvrzení detekce a jako limit pro přerušení manévru. Při ztrátě měření řadič vrací nulový požadavek a přechází do stavu poruchy.
+LiDAR řídí centrování mezi stromy a potvrzuje konec řádku. Ve stavu `CENTERING` řadič používá pouze boční vzdálenosti z LiDARu. Po potvrzení konce řádku čeká s nulovým povelem na čerstvou polohu z kamery. Od místa výjezdu odvodí cíle pro výjezd, boční přesun, otočku a nájezd. Při těchto manévrech vyhodnocuje chybu x, y a yaw z optického toku. Do další fáze lze přejít po potvrzení cíle čerstvými měřeními. Po nájezdu se vrací k centrování LiDARem. Čas slouží k potvrzení detekce a jako limit pro přerušení manévru.
+
+Výpadek kamery při centrování umožňuje pokračovat podle LiDARu. Před výjezdem je nutná platná optická zpětná vazba. Ztráta polohy během manévru nebo výpadek LiDARu po zahájení navigace vede k nulovému povelu a poruše.
 
 ## Návrh tříd
 
@@ -39,7 +41,7 @@ Kamera míří kolmo k přibližně rovnému povrchu a je umístěná v ose otá
 
 `OptickyTok.aktualizuj(obraz, vyska, cas)` přijímá šedotónový snímek `uint8`. První snímek zakládá lokální soustavu s nulovou polohou a natočením. U dalších snímků Lucasova–Kanadeova metoda sleduje body v obou směrech. Kalibrace a výška převádějí souřadnice každého bodu do roviny země. RANSAC z nich odhadne společný posun a rotaci. Inverze převádí zdánlivý pohyb země na pohyb kamery. Výsledkem je `Poloha` pro metodu `NavigaceSadu.krok`. [Dokumentace optického toku v OpenCV](https://docs.opencv.org/4.x/d4/dee/tutorial_optical_flow.html)
 
-Odhad kontroluje počet, podíl a rozložení bodů souhlasících s modelem a měřítko transformace. Při ztrátě souvislé sekvence vrací `None` a uloží důvod do `chyba`. Před další jízdou je potřeba založit nový počátek odhadu pomocí `reset()` a vytvořit nový řadič. Náklon kamery, nerovnosti povrchu a chyba výšky zkreslují měření. Integrovaná poloha může s časem driftovat.
+Odhad kontroluje počet, podíl a rozložení bodů souhlasících s modelem a měřítko transformace. Při ztrátě souvislé sekvence vrací `None` a uloží důvod do `chyba`. Uzel ROS 2 může odhad počítat na pozadí, aby byl připravený na výjezd. Během centrování chyba kamery resetuje odhad pro další manévr. Při manévru vyvolá poruchu, po které je potřeba nový řadič i odhad. Náklon kamery, nerovnosti povrchu a chyba výšky zkreslují měření. Integrovaná poloha může s časem driftovat.
 
 ## Připojení k ROS 2
 

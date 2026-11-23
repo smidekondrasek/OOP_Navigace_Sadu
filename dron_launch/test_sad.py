@@ -6,10 +6,12 @@ a úhlovou rychlost v souřadném systému dronu.
 Polohu ve skutečném toku dat poskytuje OptickyTok. Uzel ROS 2
 i offline simulace používají stejný řadič.
 
-V řádku se dron centruje podle vzdálenosti od stromů. Po potvrzení
+V řádku se dron centruje pouze podle LiDARu a polohu z kamery ignoruje.
+Po potvrzení
 konce řádku automat naplánuje výjezd, boční přesun, otočku o 180°
 a nájezd do sousedního řádku. Do dalšího stavu přejde, až čerstvá
-měření potvrdí polohu a natočení v toleranci. Při ztrátě měření nebo
+měření potvrdí polohu a natočení v toleranci. Před výjezdem čeká na
+platnou polohu. Při ztrátě polohy během manévru, ztrátě LiDARu nebo
 překročení časového limitu vrátí nulový povel a zablokuje další pohyb.
 """
 
@@ -104,6 +106,12 @@ class NavigaceSadu:
     def duvod_poruchy(self) -> str | None:
         return self._duvod_poruchy
 
+    @property
+    def probiha_manevr(self) -> bool:
+        return self._stav in (
+            Stav.EXIT_FORWARD, Stav.SHIFT_SIDE, Stav.TURN_180, Stav.ENTER_FORWARD,
+        )
+
     def prerus(self, duvod: str) -> Povel:
         """Zablokuje další pohyb. Opětovný start vyžaduje novou instanci."""
         self._stav = Stav.PORUCHA
@@ -121,33 +129,39 @@ class NavigaceSadu:
             return self.prerus("Neplatný nebo vrácený čas.")
         self._posledni_cas = cas
 
-        if not self._platna_mereni(cas, lidar, poloha):
+        if not self._platny_lidar(cas, lidar):
             if self._posledni_scan is not None:
-                return self.prerus("Výpadek nebo neplatné měření LiDARu či polohy.")
+                return self.prerus("Výpadek nebo neplatné měření LiDARu.")
             return Povel()
 
         if self._posledni_scan is not None and (
             not 0 <= lidar.cas - self._posledni_scan <= self._cfg.limit_mereni_s
-            or not 0 <= poloha.cas - self._posledni_poloha <= self._cfg.limit_mereni_s
         ):
             return self.prerus("Nespojitá časová řada měření.")
         self._posledni_scan = lidar.cas
-        self._posledni_poloha = poloha.cas
-
         if self._stav is Stav.CENTERING:
             return self._centruj(cas, lidar, poloha)
+        if not self._platna_poloha(cas, poloha):
+            return self.prerus("Výpadek nebo neplatné měření polohy při manévru.")
+        if not 0 <= poloha.cas - self._posledni_poloha <= self._cfg.limit_mereni_s:
+            return self.prerus("Nespojitá časová řada polohy při manévru.")
+        self._posledni_poloha = poloha.cas
         if cas - self._zacatek_faze >= self._cfg.limit_faze_s:
             return self.prerus(f"Nedosažen cíl {self._stav.name} v časovém limitu.")
         return self._rid_manevr(cas, poloha)
 
-    def _platna_mereni(self, cas, lidar, poloha):
+    def _platny_lidar(self, cas, lidar):
         return (
             lidar is not None
-            and poloha is not None
             and 0 <= cas - lidar.cas <= self._cfg.limit_mereni_s
-            and 0 <= cas - poloha.cas <= self._cfg.limit_mereni_s
             and lidar.vlevo > 0
             and lidar.vpravo > 0
+        )
+
+    def _platna_poloha(self, cas, poloha):
+        return (
+            poloha is not None
+            and 0 <= cas - poloha.cas <= self._cfg.limit_mereni_s
             and all(math.isfinite(v) for v in (poloha.x, poloha.y, poloha.yaw))
         )
 
@@ -158,7 +172,10 @@ class NavigaceSadu:
             if self._start_volna is None:
                 self._start_volna = lidar.cas
             if lidar.cas - self._start_volna >= self._cfg.potvrzeni_konce_s:
-                self._naplanuj_manevr(cas, poloha)
+                # Na hraně řádku čekáme na optickou zpětnou vazbu.
+                if self._platna_poloha(cas, poloha):
+                    self._posledni_poloha = poloha.cas
+                    self._naplanuj_manevr(cas, poloha)
                 return Povel()
             chyba = 0.0
         else:

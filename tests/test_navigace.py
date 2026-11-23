@@ -26,6 +26,30 @@ class TestNavigace(unittest.TestCase):
         self.assertLess(self.krok(vlevo=math.inf, vpravo=1.8).vy, 0.0)
         self.assertGreater(self.krok(vlevo=1.8, vpravo=math.inf).vy, 0.0)
 
+    def test_centrovani_vyuziva_jen_lidar(self):
+        for cas, poloha in (
+            (0.0, None),
+            (0.1, Poloha(999.0, -999.0, math.pi, -5.0)),
+            (0.2, Poloha(math.nan, math.nan, math.nan, 0.2)),
+            (0.3, None),
+        ):
+            povel = self.nav.krok(cas, BocniVzdalenosti(1.8, 1.2, cas), poloha)
+            self.assertEqual(povel, Povel(vx=1.0, vy=0.30000000000000004))
+            self.assertIs(self.nav.stav, Stav.CENTERING)
+
+    def test_pred_vyjezdem_ceka_na_kameru(self):
+        for cas in (0.0, 0.125, 0.25, 0.375):
+            povel = self.nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), None)
+        self.assertEqual(povel, Povel())
+        self.assertIs(self.nav.stav, Stav.CENTERING)
+        self.assertIsNone(self.nav.duvod_poruchy)
+        self.cas = 0.375
+        self.krok()
+        self.assertIs(self.nav.stav, Stav.EXIT_FORWARD)
+        cas = self.cas + 0.125
+        self.assertEqual(self.nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), None), Povel())
+        self.assertIs(self.nav.stav, Stav.PORUCHA)
+
     def test_kratke_volno_nespusti_manevr(self):
         self.krok()
         self.krok()
@@ -59,6 +83,10 @@ class TestNavigace(unittest.TestCase):
         self.assertGreater(self.krok(3.0, 3.0, yaw + math.pi).vx, 0.0)
         self.opakuj_polohu(3.0, 0.0, yaw + math.pi)
         self.assertIs(self.nav.stav, Stav.CENTERING)
+        cas = self.cas + 0.0625
+        self.assertGreater(
+            self.nav.krok(cas, BocniVzdalenosti(1.5, 1.5, cas), None).vx, 0.0,
+        )
         self.opakuj_polohu(3.0, 0.0, yaw + math.pi)
         self.opakuj_polohu(3.0, -3.0, yaw + math.pi)
         self.assertIs(self.nav.stav, Stav.SHIFT_SIDE)
