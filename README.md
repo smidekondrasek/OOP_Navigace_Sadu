@@ -69,7 +69,8 @@ python -m tests.test_programu
 ```
 
 Pět testů ověřuje centrování LiDARem bez kamery, výjezd podle změřené polohy,
-optický odhad posunu a úhlu, průlet třemi řadami a přerušení při výpadku kamery.
+optický odhad posunu a úhlu včetně kvality, průlet třemi řadami a přerušení
+při výpadku kamery. Test manévru kontroluje i zastavení při nenalezení další řady.
 Úspěšné dokončení vypíše `Všech 5 testů prošlo.`
 
 ## Objektový návrh
@@ -89,6 +90,7 @@ Projekt je ověřený v offline simulaci se syntetickou kamerou a bočním snose
 Mezi stromy se dron centruje pouze LiDARem; optická poloha řídí koncové manévry.
 Rozteč řad se zadává parametrem. Při výpadku kamery během manévru řadič přejde
 do poruchy a vrací nulový povel.
+Stejně reaguje, pokud po nájezdu nenajde další řadu v časovém limitu.
 
 Simulace nezahrnuje úplnou dynamiku letu ani poryvy větru. Spuštění ROS 2 uzlu
 a let na skutečném dronu zůstávají k ověření. Výstup ROS adaptéru je diagnostický;

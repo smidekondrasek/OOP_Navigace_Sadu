@@ -23,7 +23,7 @@ def test_centrovani_podle_lidaru_bez_kamery():
     assert nav.get_stav() == Stav.CENTERING
 
 
-def test_vyjezd_ceka_na_polohu_a_mereny_cil():
+def test_manevr_podle_polohy_a_chybejici_radek():
     nav = NavigaceSadu(Nastaveni(potvrzeni_konce_s=0.25, potvrzeni_cile_s=0.25))
     for cas in (0.0, 0.125, 0.25, 0.375):
         povel = nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), None)
@@ -49,6 +49,26 @@ def test_vyjezd_ceka_na_polohu_a_mereny_cil():
         nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), Poloha(3, 0, 0, cas))
     assert nav.get_stav() == Stav.SHIFT_SIDE
 
+    # Změřený boční přesun, půlotáčka a nájezd dokončí celý manévr.
+    for x, y, yaw in ((3, -3, 0), (3, -3, math.pi), (0, -3, math.pi)):
+        for _ in range(3):
+            cas += 0.125
+            nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), Poloha(x, y, yaw, cas))
+    assert nav.get_stav() == Stav.CENTERING
+
+    # Pokud se za nájezdem neobjeví stromy, nesmí pokračovat neomezeně.
+    for _ in range(119):
+        cas += 0.125
+        povel = nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), None)
+    assert nav.get_stav() == Stav.CENTERING
+    assert povel.vx > 0.0
+    for _ in range(2):
+        cas += 0.125
+        povel = nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), None)
+    assert nav.get_stav() == Stav.PORUCHA
+    assert povel == Povel()
+    assert 'řádek' in nav.get_duvod_poruchy()
+
 
 def test_opticky_odhad_posunu_a_natoceni():
     dron = ModelDronu(snos=0.0)
@@ -60,6 +80,9 @@ def test_opticky_odhad_posunu_a_natoceni():
     assert poloha is not None, odhad.get_chyba()
     assert abs(poloha.x - 0.06) <= 0.008
     assert abs(poloha.y + 0.03) <= 0.008
+    kvalita = odhad.get_kvalita()
+    assert kvalita.souhlasne_body >= 12
+    assert kvalita.rmse_px <= 2.0
 
     dron.posun(Povel(omega=0.4), 0.1)
     poloha = odhad.aktualizuj(dron.snimek(), dron.vyska, 0.2)
@@ -101,7 +124,7 @@ def test_vypadek_kamery_pri_manevru():
 
 if __name__ == "__main__":
     test_centrovani_podle_lidaru_bez_kamery()
-    test_vyjezd_ceka_na_polohu_a_mereny_cil()
+    test_manevr_podle_polohy_a_chybejici_radek()
     test_opticky_odhad_posunu_a_natoceni()
     test_prulet_tremi_radami()
     test_vypadek_kamery_pri_manevru()

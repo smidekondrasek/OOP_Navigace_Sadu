@@ -14,6 +14,7 @@ a nájezd do sousedního řádku. Do dalšího stavu přejde, až čerstvá
 měření potvrdí polohu a natočení v toleranci. Před výjezdem čeká na
 platnou polohu. Při ztrátě polohy během manévru, ztrátě LiDARu nebo
 překročení časového limitu vrátí nulový povel a zablokuje další pohyb.
+Stejná pojistka platí při nenalezení další řady LiDARem po nájezdu.
 """
 
 import math
@@ -186,6 +187,9 @@ class NavigaceSadu:
             if self._ceka_na_radek:
                 # Po otočce může být nájezdový cíl ještě před prvními
                 # stromy. Další konec hledáme až po zachycení řady.
+                # Pokud řadu nenajdeme, neletíme dál bez omezení.
+                if cas - self._zacatek_faze >= self._nastaveni.limit_faze_s:
+                    return self.prerus("LiDAR po nájezdu nenalezl další řádek v časovém limitu.")
                 return Povel(vx=self._nastaveni.vmax)
             if self._start_volna is None:
                 self._start_volna = lidar.cas

@@ -132,6 +132,10 @@ snosem. Nezahrnuje dynamiku motorů, setrvačnost, náklon ani poryvy větru.
 Po dokončení nájezdu se další detekce konce povolí až po opětovném
 zachycení vegetace LiDARem. To zabraňuje spuštění další otočky ještě
 před vstupem mezi stromy.
+Pokud LiDAR po nájezdu řadu nenajde do `Nastaveni.limit_faze_s`, řadič
+přejde do poruchy a vrací nulový povel. Limit tedy slouží také jako
+pojistka proti pokračování do volného prostoru při chybně zadané rozteči
+nebo chybějící další řadě. Uplynutí limitu nikdy nepotvrzuje dosažení cíle.
 
 ## Optický tok
 
