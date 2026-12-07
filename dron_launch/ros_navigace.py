@@ -33,9 +33,11 @@ class UzelNavigaceSadu(Node):
     def __init__(self):
         super().__init__("navigace_sadu")
         # Záporná výchozí ohniska vyžadují explicitní kalibraci kamery.
-        kalibrace = KalibraceKamery(*(
-            self.declare_parameter(jmeno, -1.0).value for jmeno in ("fx", "fy", "cx", "cy")
-        ))
+        fx = self.declare_parameter("fx", -1.0).value
+        fy = self.declare_parameter("fy", -1.0).value
+        cx = self.declare_parameter("cx", -1.0).value
+        cy = self.declare_parameter("cy", -1.0).value
+        kalibrace = KalibraceKamery(fx, fy, cx, cy)
         self._odhad = OptickyTok(kalibrace)
         self._navigace = NavigaceSadu()
         self._bridge = CvBridge()

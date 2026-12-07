@@ -2,12 +2,66 @@
 
 Semestrální projekt navazuje na navigační skript z bakalářské práce Ondřeje Šmída. Cílem je využít optický tok k odhadu lokální polohy a podle ní řídit meandrový průjezd bez GPS.
 
+![Průlet třemi řadami se skutečnou a odhadnutou trajektorií](docs/prulet.png)
+
+## Spuštění ukázky
+
+Z kořene repozitáře spusť v terminálu následující příkazy. Nejprve se
+vypočítá záznam průletu třemi řadami, potom se otevře jeho grafické přehrání.
+
+```sh
+python -m pip install -r requirements.txt
+python -m dron_launch.simulace --graf
+```
+
+Okno ukazuje pásy vegetace se stromy, skutečnou a opticky odhadnutou
+trajektorii, směr dronu, stav automatu a chybu odhadu v čase. Přehrání
+vypočteného záznamu umožňuje ukázku bez závislosti na rychlosti zpracování
+snímků. Bez přepínače `--graf` se výsledek vypíše v terminálu.
+
+```sh
+python -m dron_launch.simulace --rady 4 --rozestup 3.5 --rychlost 0.7 --snos -0.02 --graf
+python -m dron_launch.simulace --vypadek --graf
+python -m dron_launch.simulace --obrazek docs/prulet.png
+```
+
+| Parametr | Výchozí hodnota | Význam |
+| --- | --- | --- |
+| `--rady` | 3 | Počet projížděných koridorů mezi pásy vegetace, alespoň 2 |
+| `--delka` | 6 | Délka pásů vegetace v metrech |
+| `--rozestup` | 3 | Vzdálenost sousedních pásů v metrech |
+| `--rychlost` | 1 | Maximální požadovaná rychlost v m/s |
+| `--snos` | 0.03 | Konstantní porucha rychlosti ve směru y mapy v m/s |
+
+První řadu dron začíná uprostřed. Další projíždí po celé délce střídavě
+oběma směry. Simulace skončí po průletu poslední zadané řady a vrátí
+nulový povel. Tuto podmínku vyhodnocuje simulátor podle známé mapy.
+Samotný navigační řadič počet řad ani mapu sadu nezná.
+
+## Změny oproti bakalářské práci
+
+| Oblast | Původní skript | Semestrální projekt |
+| --- | --- | --- |
+| Průlet mezi stromy | Boční korekce podle LiDARu | Stejný princip zapouzdřený v `NavigaceSadu`, funguje bez kamery |
+| Koncové manévry | Rychlostní povel po dobu 3 sekund | Regulace vůči odhadnuté poloze a úhlu |
+| Poloha a natočení | Bez obrazové zpětné vazby | Optický tok, kalibrace kamery a výška nad zemí |
+| Členění | ROS uzel a navigace ve společném skriptu | Samostatný řadič, odhad, ROS adaptér, simulace a vizualizace |
+| Ověření | Výpis vypočtených povelů | Automatické testy a opakovaný meandr se syntetickou kamerou |
+
+Princip centrování a pořadí manévrů vycházejí z bakalářské práce.
+Nová implementace doplňuje obrazovou zpětnou vazbu a lokální cíle,
+kontrolu měření, testovatelný návrh tříd a samostatnou demonstraci.
+Sledování bodů Lucasovou–Kanadeovou metodou a robustní odhad transformace
+provádí OpenCV. Vlastní kód zajišťuje volání algoritmů, kontrolu kvality,
+metrický převod, skládání polohy a její využití v regulátoru.
+
 ## Struktura projektu
 
 - `dron_launch/test_sad.py` obsahuje třídu `NavigaceSadu`. Vstupem jsou boční vzdálenosti a lokální poloha. Výstupem je požadavek na rychlost v osách dronu.
 - `dron_launch/opticky_tok.py` obsahuje třídu `OptickyTok`. Z dvojic snímků odhaduje polohu a natočení pro navigaci.
 - `dron_launch/ros_navigace.py` propojuje navigaci s obrazem, výškoměrem a LiDARem v ROS 2. Převod skenu je v `lidar.py`.
 - `dron_launch/simulace.py` spouští meandr bez dronu na syntetických snímcích.
+- `dron_launch/vizualizace.py` přehrává záznam a ukládá graf.
 - `tests/` ověřuje regulaci, optický odhad, převod skenu a celý průjezd.
 
 LiDAR řídí centrování mezi stromy a potvrzuje konec řádku. Ve stavu `CENTERING` řadič používá pouze boční vzdálenosti z LiDARu. Po potvrzení konce řádku čeká s nulovým povelem na čerstvou polohu z kamery. Od místa výjezdu odvodí cíle pro výjezd, boční přesun, otočku a nájezd. Při těchto manévrech vyhodnocuje chybu x, y a yaw z optického toku. Do další fáze lze přejít po potvrzení cíle čerstvými měřeními. Po nájezdu se vrací k centrování LiDARem. Čas slouží k potvrzení detekce a jako limit pro přerušení manévru.
@@ -16,9 +70,38 @@ Výpadek kamery při centrování umožňuje pokračovat podle LiDARu. Před vý
 
 ## Návrh tříd
 
+```mermaid
+classDiagram
+    Node <|-- UzelNavigaceSadu
+    UzelNavigaceSadu *-- NavigaceSadu
+    UzelNavigaceSadu *-- OptickyTok
+    OptickyTok *-- KalibraceKamery
+    OptickyTok ..> Poloha
+    NavigaceSadu ..> Poloha
+    NavigaceSadu ..> BocniVzdalenosti
+    NavigaceSadu ..> Povel
+    Sad ..> BocniVzdalenosti
+    ModelDronu ..> Povel
+    Vysledek *-- Vzorek
+    VizualizaceSadu --> Vysledek
+    VizualizaceSadu --> Sad
+```
+
+Plná šipka s trojúhelníkem znamená dědičnost. Kosočtverec označuje
+objekty spravované uvnitř jiné instance. Přerušované šipky ukazují
+datové typy používané v rozhraní.
+
+V simulaci funkce `simuluj` vytvoří `Sad`, `ModelDronu`,
+`OptickyTok` a `NavigaceSadu`. Model vytvoří snímek a objekt sadu
+vypočítá vzdálenosti paprsků od vegetace. Odhad vrátí `Poloha`.
+Řadič vrátí `Povel`, podle kterého model změní svou polohu. Každý
+krok se uloží jako `Vzorek` do objektu `Vysledek`.
+`VizualizaceSadu` potom tento záznam přehraje nebo uloží do obrázku.
+
 - **Zapouzdření.** `NavigaceSadu` spravuje stav automatu, cíle a časové pojistky. Měření přijímá přes `krok` a stav zveřejňuje přes vlastnost `stav`. `OptickyTok` spravuje referenční snímek, kvalitu a integrovanou polohu. Třídy `Poloha`, `BocniVzdalenosti`, `Povel` a `Nastaveni` nesou data mezi objekty. Yaw je spojitý v radiánech, takže 179° → 181° představuje změnu o 2°.
 - **Kompozice.** `UzelNavigaceSadu` obsahuje vlastní instance `OptickyTok` a `NavigaceSadu`. Výsledný odhad předá řadiči jako `Poloha`. Stejnou dvojici používá offline simulace s objektem `ModelDronu`, který vytváří měření a reaguje na povely.
 - **Dědičnost.** `UzelNavigaceSadu` dědí od `rclpy.node.Node`. Přes `super().__init__()` inicializuje uzel a zděděnými metodami registruje parametry, odběry, publikování a časovač.
+- **Oddělení odpovědností.** `Sad` počítá průsečíky paprsků s vegetací. `ModelDronu` simuluje pohyb a obraz kamery. `VizualizaceSadu` zobrazuje hotový záznam. Řadič tak funguje stejně při testech, v simulaci i v ROS adaptéru.
 
 Konstrukce instancí, metody a dědičnost odpovídají tématům cvičení. [Cvičení OOP na ČVUT](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/tree/master/resources/labs)
 
@@ -33,7 +116,49 @@ python -m dron_launch.simulace
 python -m dron_launch.simulace --vypadek
 ```
 
-První simulace vypíše přechody mezi všemi stavy včetně návratu k centrování. Model má konstantní boční snos 0,03 m/s. Druhá simulace zatemní kameru po výjezdu a ověří poruchu s nulovým výstupem. Obraz i pohyb jsou syntetické. Chyba odhadu ve výpisu je rozdíl proti skutečné poloze modelu v tomto scénáři.
+První simulace projede tři koridory včetně dvou otoček. Druhá simulace zatemní kameru při bočním přesunu a ověří poruchu s nulovým výstupem. Testy kontrolují i čtyři řady s jinými parametry a správný výběr paprsků po otočení. Obraz i pohyb jsou syntetické. Chyba odhadu ve výpisu je rozdíl proti skutečné poloze modelu v tomto scénáři.
+
+Model vegetace tvoří souvislé úsečky, na kterých se měří průsečíky
+bočních paprsků. Stromy v grafu ilustrují jejich polohu. Kamera vidí
+statickou texturu roviny opakovanou na hranicích podkladového obrazu.
+Model pohybu provádí rychlostní povel okamžitě s přidaným konstantním
+snosem. Nezahrnuje dynamiku motorů, setrvačnost, náklon ani poryvy větru.
+
+Po dokončení nájezdu se další detekce konce povolí až po opětovném
+zachycení vegetace LiDARem. To zabraňuje spuštění další otočky ještě
+před vstupem mezi stromy.
+
+## Příprava k obhajobě
+
+- **Třída a objekt.** `NavigaceSadu` definuje data a metody navigace.
+  `nav = NavigaceSadu()` vytvoří konkrétní objekt s vlastním stavem.
+- **Inicializace a self.** `__init__` nastaví novou instanci.
+  `self._stav` patří danému objektu. `self` umožňuje metodám
+  pracovat s jeho daty. U datových tříd s `@dataclass` se
+  `__init__` vygeneruje z deklarovaných položek.
+- **List a float.** `vzorky = []` vytvoří seznam pro více položek
+  přidávaných metodou `append`. `snos = 0.03` je jedno
+  desetinné číslo typu `float`. Python nemá samostatný běžný typ
+  nazvaný `double`. Jeho `float` používá obvykle dvojitou přesnost.
+- **For a while.** `for` prochází zadanou posloupnost, například
+  časové kroky vytvořené pomocí `range`. `while` opakuje tělo,
+  dokud platí podmínka. Při jeho použití se musí zajistit změna
+  podmínky nebo ukončení přes `break`.
+- **Test a assert.** Test připraví vstup, spustí metodu a porovná
+  výsledek s očekáváním. `assert` při nepravdivé podmínce vyvolá
+  `AssertionError`. Testy zde používají `unittest` a metody jako
+  `self.assertEqual` nebo `self.assertAlmostEqual`, která umožní
+  zvolit toleranci pro desetinné výpočty.
+- **Princip regulace.** LiDAR centruje mezi stromy. Při koncovém
+  manévru řadič od cíle odečte odhadnutou polohu a podle chyby určí
+  omezenou rychlost. Časový limit při nedosažení cíle vyvolá poruchu.
+- **Pixely a metry.** Převod vyžaduje kalibraci a výšku nad zemí.
+  Stejný posun v pixelech odpovídá ve větší výšce větší vzdálenosti.
+  Přesnost omezuje mimo jiné odchylka výšky a náklon kamery.
+- **Vlastní přínos.** Ukaž tabulku změn oproti bakalářce, metodu
+  `_rid_manevr`, kontrolu kvality v `OptickyTok` a test reakce na
+  ztrátu měření. Uměj vysvětlit, co počítá OpenCV a jak jeho výsledek
+  používá vlastní kód.
 
 ## Optický tok
 

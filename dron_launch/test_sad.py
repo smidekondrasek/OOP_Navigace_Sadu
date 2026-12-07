@@ -7,8 +7,7 @@ Polohu ve skutečném toku dat poskytuje OptickyTok. Uzel ROS 2
 i offline simulace používají stejný řadič.
 
 V řádku se dron centruje pouze podle LiDARu a polohu z kamery ignoruje.
-Po potvrzení
-konce řádku automat naplánuje výjezd, boční přesun, otočku o 180°
+Po potvrzení konce řádku automat naplánuje výjezd, boční přesun, otočku o 180°
 a nájezd do sousedního řádku. Do dalšího stavu přejde, až čerstvá
 měření potvrdí polohu a natočení v toleranci. Před výjezdem čeká na
 platnou polohu. Při ztrátě polohy během manévru, ztrátě LiDARu nebo
@@ -97,6 +96,7 @@ class NavigaceSadu:
         self._zacatek_faze = 0.0
         self._dalsi_strana = -1
         self._cile = {}
+        self._ceka_na_radek = False
 
     @property
     def stav(self) -> Stav:
@@ -169,6 +169,10 @@ class NavigaceSadu:
         vlevo_volno = lidar.vlevo > self._cfg.sirka_konce_m
         vpravo_volno = lidar.vpravo > self._cfg.sirka_konce_m
         if vlevo_volno and vpravo_volno:
+            if self._ceka_na_radek:
+                # Po otočce může být nájezdový cíl ještě před prvními
+                # stromy. Další konec hledáme až po zachycení řady.
+                return Povel(vx=self._cfg.vmax)
             if self._start_volna is None:
                 self._start_volna = lidar.cas
             if lidar.cas - self._start_volna >= self._cfg.potvrzeni_konce_s:
@@ -179,6 +183,7 @@ class NavigaceSadu:
                 return Povel()
             chyba = 0.0
         else:
+            self._ceka_na_radek = False
             self._start_volna = None
             if vlevo_volno:
                 chyba = self._cfg.odstup_steny_m - lidar.vpravo
@@ -216,6 +221,7 @@ class NavigaceSadu:
         self._zacatek_faze = cas
         self._v_toleranci_od = None
         if stav is Stav.CENTERING:
+            self._ceka_na_radek = True
             self._start_volna = None
             self._dalsi_strana *= -1
 

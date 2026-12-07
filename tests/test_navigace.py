@@ -85,8 +85,12 @@ class TestNavigace(unittest.TestCase):
         self.assertIs(self.nav.stav, Stav.CENTERING)
         cas = self.cas + 0.0625
         self.assertGreater(
-            self.nav.krok(cas, BocniVzdalenosti(1.5, 1.5, cas), None).vx, 0.0,
+            self.nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), None).vx, 0.0,
         )
+        for _ in range(5):
+            self.krok(3.0, 0.0, yaw + math.pi)
+        self.assertIs(self.nav.stav, Stav.CENTERING)
+        self.krok(3.0, 0.0, yaw + math.pi, vlevo=1.5, vpravo=1.5)
         self.opakuj_polohu(3.0, 0.0, yaw + math.pi)
         self.opakuj_polohu(3.0, -3.0, yaw + math.pi)
         self.assertIs(self.nav.stav, Stav.SHIFT_SIDE)

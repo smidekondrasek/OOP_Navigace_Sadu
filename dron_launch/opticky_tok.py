@@ -143,7 +143,9 @@ class OptickyTok:
 
         # Transformace popisuje pohyb země v obraze. Inverzí získáme
         # posun kamery ve starých osách obrazu. Osy dronu jsou (-v, -u).
-        du, dv = map(float, np.linalg.solve(linearni, -posun))
+        posun_kamery = np.linalg.solve(linearni, -posun)
+        du = float(posun_kamery[0])
+        dv = float(posun_kamery[1])
         dx, dy = -dv, -du
         dyaw = math.atan2(linearni[1, 0], linearni[0, 0])
         poloha = self._poloha
