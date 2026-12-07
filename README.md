@@ -62,7 +62,7 @@ metrický převod, skládání polohy a její využití v regulátoru.
 - `dron_launch/ros_navigace.py` propojuje navigaci s obrazem, výškoměrem a LiDARem v ROS 2. Převod skenu je v `lidar.py`.
 - `dron_launch/simulace.py` spouští meandr bez dronu na syntetických snímcích.
 - `dron_launch/vizualizace.py` přehrává záznam a ukládá graf.
-- `tests/` ověřuje regulaci, optický odhad, převod skenu a celý průjezd.
+- `tests/test_programu.py` obsahuje pět základních testů.
 
 LiDAR řídí centrování mezi stromy a potvrzuje konec řádku. Ve stavu `CENTERING` řadič používá pouze boční vzdálenosti z LiDARu. Po potvrzení konce řádku čeká s nulovým povelem na čerstvou polohu z kamery. Od místa výjezdu odvodí cíle pro výjezd, boční přesun, otočku a nájezd. Při těchto manévrech vyhodnocuje chybu x, y a yaw z optického toku. Do další fáze lze přejít po potvrzení cíle čerstvými měřeními. Po nájezdu se vrací k centrování LiDARem. Čas slouží k potvrzení detekce a jako limit pro přerušení manévru.
 
@@ -116,7 +116,12 @@ python -m dron_launch.simulace
 python -m dron_launch.simulace --vypadek
 ```
 
-První simulace projede tři koridory včetně dvou otoček. Druhá simulace zatemní kameru při bočním přesunu a ověří poruchu s nulovým výstupem. Testy kontrolují i čtyři řady s jinými parametry a správný výběr paprsků po otočení. Obraz i pohyb jsou syntetické. Chyba odhadu ve výpisu je rozdíl proti skutečné poloze modelu v tomto scénáři.
+První simulace projede tři koridory včetně dvou otoček. Druhá simulace zatemní kameru při bočním přesunu a ověří poruchu s nulovým výstupem. Obraz i pohyb jsou syntetické. Chyba odhadu ve výpisu je rozdíl proti skutečné poloze modelu v tomto scénáři.
+
+Pět základních testů ověřuje centrování LiDARem bez kamery, výjezd podle
+změřené vzdálenosti, optický odhad posunu a úhlu, průlet třemi řadami
+a přerušení manévru při výpadku kamery. Mezní vstupy a další kombinace
+parametrů nejsou touto zjednodušenou sadou plně pokryté.
 
 Model vegetace tvoří souvislé úsečky, na kterých se měří průsečíky
 bočních paprsků. Stromy v grafu ilustrují jejich polohu. Kamera vidí
