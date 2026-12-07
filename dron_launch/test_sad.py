@@ -5,6 +5,8 @@ polohy (x, y, yaw) a aktuální čas. Vrací požadovanou dopřednou, boční
 a úhlovou rychlost v souřadném systému dronu.
 Polohu ve skutečném toku dat poskytuje OptickyTok. Uzel ROS 2
 i offline simulace používají stejný řadič.
+Datové objekty mají vlastní konstruktor __init__. Stav automatu zůstává
+uvnitř řadiče; ostatní objekty jej čtou metodou get_stav().
 
 V řádku se dron centruje pouze podle LiDARu a polohu z kamery ignoruje.
 Po potvrzení konce řádku automat naplánuje výjezd, boční přesun, otočku o 180°
@@ -14,67 +16,82 @@ platnou polohu. Při ztrátě polohy během manévru, ztrátě LiDARu nebo
 překročení časového limitu vrátí nulový povel a zablokuje další pohyb.
 """
 
-from dataclasses import dataclass
-from enum import Enum, auto
 import math
 
 
-class Stav(Enum):
-    CENTERING = auto()
-    EXIT_FORWARD = auto()
-    SHIFT_SIDE = auto()
-    TURN_180 = auto()
-    ENTER_FORWARD = auto()
-    PORUCHA = auto()
+class Stav:
+    """Pojmenované řetězcové konstanty pro stavy navigace."""
+
+    CENTERING = "CENTERING"
+    EXIT_FORWARD = "EXIT_FORWARD"
+    SHIFT_SIDE = "SHIFT_SIDE"
+    TURN_180 = "TURN_180"
+    ENTER_FORWARD = "ENTER_FORWARD"
+    PORUCHA = "PORUCHA"
 
 
-@dataclass(frozen=True)
 class Poloha:
     """Lokální x, y v metrech a spojitý yaw v radiánech, kladně doleva."""
 
-    x: float
-    y: float
-    yaw: float
-    cas: float
+    def __init__(self, x, y, yaw, cas):
+        self.x = x
+        self.y = y
+        self.yaw = yaw
+        self.cas = cas
 
 
-@dataclass(frozen=True)
 class BocniVzdalenosti:
     """Vzdálenosti v metrech; +inf znamená platný paprsek bez odrazu."""
 
-    vlevo: float
-    vpravo: float
-    cas: float
+    def __init__(self, vlevo, vpravo, cas):
+        self.vlevo = vlevo
+        self.vpravo = vpravo
+        self.cas = cas
 
 
-@dataclass(frozen=True)
 class Povel:
     """Rychlosti v osách dronu (x dopředu, y doleva), yaw v rad/s."""
 
-    vx: float = 0.0
-    vy: float = 0.0
-    omega: float = 0.0
+    def __init__(self, vx=0.0, vy=0.0, omega=0.0):
+        self.vx = vx
+        self.vy = vy
+        self.omega = omega
+
+    def __eq__(self, druhy):
+        if not isinstance(druhy, Povel):
+            return False
+        return self.vx == druhy.vx and self.vy == druhy.vy and self.omega == druhy.omega
 
 
-@dataclass(frozen=True)
 class Nastaveni:
-    vyjezd_m: float = 3.0
-    presun_m: float = 3.0
-    najezd_m: float = 3.0
-    tolerance_m: float = 0.15
-    tolerance_yaw: float = math.radians(5.0)
-    vmax: float = 1.0
-    omega_max: float = 1.0
-    limit_mereni_s: float = 0.4
-    limit_faze_s: float = 15.0
-    potvrzeni_konce_s: float = 2.0
-    potvrzeni_cile_s: float = 0.2
-    sirka_konce_m: float = 3.0
-    odstup_steny_m: float = 1.5
+    """Parametry v metrech, radiánech a sekundách; po vytvoření se nemění."""
 
-    def __post_init__(self):
-        if any(not math.isfinite(v) or v <= 0 for v in vars(self).values()):
-            raise ValueError("Všechny parametry musejí být konečné a kladné.")
+    def __init__(
+        self, vyjezd_m=3.0, presun_m=3.0, najezd_m=3.0, tolerance_m=0.15,
+        tolerance_yaw=math.radians(5.0), vmax=1.0, omega_max=1.0,
+        limit_mereni_s=0.4, limit_faze_s=15.0, potvrzeni_konce_s=2.0,
+        potvrzeni_cile_s=0.2, sirka_konce_m=3.0, odstup_steny_m=1.5,
+    ):
+        self.vyjezd_m = vyjezd_m
+        self.presun_m = presun_m
+        self.najezd_m = najezd_m
+        self.tolerance_m = tolerance_m
+        self.tolerance_yaw = tolerance_yaw
+        self.vmax = vmax
+        self.omega_max = omega_max
+        self.limit_mereni_s = limit_mereni_s
+        self.limit_faze_s = limit_faze_s
+        self.potvrzeni_konce_s = potvrzeni_konce_s
+        self.potvrzeni_cile_s = potvrzeni_cile_s
+        self.sirka_konce_m = sirka_konce_m
+        self.odstup_steny_m = odstup_steny_m
+        for hodnota in (
+            vyjezd_m, presun_m, najezd_m, tolerance_m, tolerance_yaw,
+            vmax, omega_max, limit_mereni_s, limit_faze_s,
+            potvrzeni_konce_s, potvrzeni_cile_s, sirka_konce_m, odstup_steny_m,
+        ):
+            if not math.isfinite(hodnota) or hodnota <= 0:
+                raise ValueError("Všechny parametry musejí být konečné a kladné.")
         if self.tolerance_m >= min(self.vyjezd_m, self.presun_m, self.najezd_m):
             raise ValueError("Tolerance musí být menší než délka každého přesunu.")
         if self.tolerance_yaw >= math.pi:
@@ -84,7 +101,9 @@ class Nastaveni:
 class NavigaceSadu:
     """Jeden krok regulace. Časy měření a volání musejí mít stejný počátek."""
 
-    def __init__(self, nastaveni: Nastaveni = Nastaveni()):
+    def __init__(self, nastaveni=None):
+        if nastaveni is None:
+            nastaveni = Nastaveni()
         self._nastaveni = nastaveni
         self._stav = Stav.CENTERING
         self._duvod_poruchy = None
@@ -98,30 +117,25 @@ class NavigaceSadu:
         self._cile = {}
         self._ceka_na_radek = False
 
-    @property
-    def stav(self) -> Stav:
+    def get_stav(self):
         return self._stav
 
-    @property
-    def duvod_poruchy(self) -> str | None:
+    def get_duvod_poruchy(self):
         return self._duvod_poruchy
 
-    @property
-    def probiha_manevr(self) -> bool:
+    def probiha_manevr(self):
         return self._stav in (
             Stav.EXIT_FORWARD, Stav.SHIFT_SIDE, Stav.TURN_180, Stav.ENTER_FORWARD,
         )
 
-    def prerus(self, duvod: str) -> Povel:
+    def prerus(self, duvod):
         """Zablokuje další pohyb. Opětovný start vyžaduje novou instanci."""
         self._stav = Stav.PORUCHA
         self._duvod_poruchy = duvod
         return Povel()
 
-    def krok(
-        self, cas: float, lidar: BocniVzdalenosti | None, poloha: Poloha | None
-    ) -> Povel:
-        if self._stav is Stav.PORUCHA:
+    def krok(self, cas, lidar, poloha):
+        if self._stav == Stav.PORUCHA:
             return Povel()
         if not math.isfinite(cas) or (
             self._posledni_cas is not None and cas < self._posledni_cas
@@ -139,7 +153,7 @@ class NavigaceSadu:
         ):
             return self.prerus("Nespojitá časová řada měření.")
         self._posledni_scan = lidar.cas
-        if self._stav is Stav.CENTERING:
+        if self._stav == Stav.CENTERING:
             return self._centruj(cas, lidar, poloha)
         if not self._platna_poloha(cas, poloha):
             return self.prerus("Výpadek nebo neplatné měření polohy při manévru.")
@@ -147,7 +161,7 @@ class NavigaceSadu:
             return self.prerus("Nespojitá časová řada polohy při manévru.")
         self._posledni_poloha = poloha.cas
         if cas - self._zacatek_faze >= self._nastaveni.limit_faze_s:
-            return self.prerus(f"Nedosažen cíl {self._stav.name} v časovém limitu.")
+            return self.prerus(f"Nedosažen cíl {self._stav} v časovém limitu.")
         return self._rid_manevr(cas, poloha)
 
     def _platny_lidar(self, cas, lidar):
@@ -220,7 +234,7 @@ class NavigaceSadu:
         self._stav = stav
         self._zacatek_faze = cas
         self._v_toleranci_od = None
-        if stav is Stav.CENTERING:
+        if stav == Stav.CENTERING:
             self._ceka_na_radek = True
             self._start_volna = None
             self._dalsi_strana *= -1

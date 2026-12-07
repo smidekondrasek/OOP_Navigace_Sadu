@@ -3,10 +3,11 @@
 Model pohybu provádí povely řadiče v diskrétních krocích. Poloha
 modelu určuje obraz statické země. Řadič dostává pouze optický odhad
 a syntetické boční vzdálenosti. Při výpadku obrazu se měření přeruší.
+Funkce simuluj vytváří spolupracující objekty a výsledky ukládá do
+objektů Vzorek a Vysledek, které následně čte vizualizace.
 """
 
 import argparse
-from dataclasses import dataclass
 import math
 
 import cv2
@@ -17,15 +18,13 @@ from .test_sad import BocniVzdalenosti, NavigaceSadu, Poloha, Povel, Stav
 from .test_sad import Nastaveni
 
 
-@dataclass(frozen=True)
 class ParametrySimulace:
-    pocet_rad: int = 3
-    delka_rady: float = 6.0
-    rozestup: float = 3.0
-    rychlost: float = 1.0
-    snos: float = 0.03
-
-    def __post_init__(self):
+    def __init__(self, pocet_rad=3, delka_rady=6.0, rozestup=3.0, rychlost=1.0, snos=0.03):
+        self.pocet_rad = pocet_rad
+        self.delka_rady = delka_rady
+        self.rozestup = rozestup
+        self.rychlost = rychlost
+        self.snos = snos
         if type(self.pocet_rad) is not int or self.pocet_rad < 2:
             raise ValueError("Počet projížděných řad musí být celé číslo alespoň 2.")
         for hodnota in (self.delka_rady, self.rozestup, self.rychlost):
@@ -38,14 +37,14 @@ class ParametrySimulace:
 class Sad:
     """Koridory mezi rovnoběžnými pásy vegetace s konečnou délkou."""
 
-    def __init__(self, parametry: ParametrySimulace):
+    def __init__(self, parametry):
         self.parametry = parametry
         hranice = []
         for i in range(parametry.pocet_rad + 1):
             hranice.append((0.5 - i) * parametry.rozestup)
         self.hranice = tuple(hranice)
 
-    def lidar(self, poloha: Poloha) -> BocniVzdalenosti:
+    def lidar(self, poloha):
         def paprsek(uhel):
             dx, dy = math.cos(uhel), math.sin(uhel)
             if abs(dy) < 1e-8:
@@ -65,9 +64,9 @@ class Sad:
 
 class ModelDronu:
     vyska = 2.0
-    kalibrace = KalibraceKamery(250.0, 255.0, 128.0, 96.0)
 
-    def __init__(self, snos: float = 0.03):
+    def __init__(self, snos=0.03):
+        self.kalibrace = KalibraceKamery(250.0, 255.0, 128.0, 96.0)
         self._x = self._y = self._yaw = 0.0
         self._snos = snos
         rng = np.random.default_rng(22)
@@ -95,25 +94,30 @@ class ModelDronu:
         return cv2.remap(self._zeme, u, v, interpolation=cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
 
 
-@dataclass(frozen=True)
 class Vzorek:
-    skutecna: Poloha
-    odhad: Poloha | None
-    stav: Stav
+    def __init__(self, skutecna, odhad, stav):
+        self.skutecna = skutecna
+        self.odhad = odhad
+        self.stav = stav
 
 
-@dataclass(frozen=True)
 class Vysledek:
-    prechody: tuple[tuple[Stav, Poloha], ...]
-    posledni_povel: Povel
-    duvod_poruchy: str | None
-    chyba_polohy_m: float
-    chyba_yaw_deg: float
-    vzorky: tuple[Vzorek, ...]
-    dokonceno: bool
+    def __init__(
+        self, prechody, posledni_povel, duvod_poruchy,
+        chyba_polohy_m, chyba_yaw_deg, vzorky, dokonceno,
+    ):
+        self.prechody = prechody
+        self.posledni_povel = posledni_povel
+        self.duvod_poruchy = duvod_poruchy
+        self.chyba_polohy_m = chyba_polohy_m
+        self.chyba_yaw_deg = chyba_yaw_deg
+        self.vzorky = vzorky
+        self.dokonceno = dokonceno
 
 
-def simuluj(vypadek: bool = False, parametry: ParametrySimulace = ParametrySimulace()) -> Vysledek:
+def simuluj(vypadek=False, parametry=None):
+    if parametry is None:
+        parametry = ParametrySimulace()
     sad = Sad(parametry)
     dron = ModelDronu(parametry.snos)
     nav = NavigaceSadu(Nastaveni(
@@ -122,7 +126,7 @@ def simuluj(vypadek: bool = False, parametry: ParametrySimulace = ParametrySimul
         limit_faze_s=30.0 + 2 * max(3.0, parametry.rozestup) / parametry.rychlost,
     ))
     odhad = OptickyTok(dron.kalibrace)
-    prechody = [(nav.stav, dron.poloha(0.0))]
+    prechody = [(nav.get_stav(), dron.poloha(0.0))]
     max_poloha = max_yaw = 0.0
     vzorky = []
     dokoncene_presuny = 0
@@ -133,28 +137,28 @@ def simuluj(vypadek: bool = False, parametry: ParametrySimulace = ParametrySimul
         cas = krok / 10
         skutecna = dron.poloha(cas)
         obraz = dron.snimek()
-        if vypadek and nav.stav is Stav.SHIFT_SIDE:
+        if vypadek and nav.get_stav() == Stav.SHIFT_SIDE:
             obraz.fill(0)
         poloha = odhad.aktualizuj(obraz, dron.vyska, cas)
         if poloha is not None:
             max_poloha = max(max_poloha, math.hypot(poloha.x - skutecna.x, poloha.y - skutecna.y))
             max_yaw = max(max_yaw, abs(math.degrees(poloha.yaw - skutecna.yaw)))
         povel = nav.krok(cas, sad.lidar(skutecna), poloha)
-        vzorky.append(Vzorek(skutecna, poloha, nav.stav))
-        if nav.stav is not prechody[-1][0]:
-            prechody.append((nav.stav, skutecna))
-            if nav.stav is Stav.CENTERING:
+        vzorky.append(Vzorek(skutecna, poloha, nav.get_stav()))
+        if nav.get_stav() != prechody[-1][0]:
+            prechody.append((nav.get_stav(), skutecna))
+            if nav.get_stav() == Stav.CENTERING:
                 dokoncene_presuny += 1
-            if nav.stav is Stav.PORUCHA:
+            if nav.get_stav() == Stav.PORUCHA:
                 break
         smer = (-1) ** dokoncene_presuny
-        if (nav.stav is Stav.CENTERING and dokoncene_presuny == parametry.pocet_rad - 1
+        if (nav.get_stav() == Stav.CENTERING and dokoncene_presuny == parametry.pocet_rad - 1
                 and smer * skutecna.x >= parametry.delka_rady / 2):
             dokonceno = True
             povel = Povel()
             break
         dron.posun(povel, 0.1)
-    duvod = nav.duvod_poruchy
+    duvod = nav.get_duvod_poruchy()
     if not dokonceno and duvod is None:
         duvod = "Simulace nedokončila průlet v časovém limitu."
     return Vysledek(
@@ -179,7 +183,7 @@ def main():
         parser.error(str(chyba))
     vysledek = simuluj(args.vypadek, parametry)
     for stav, poloha in vysledek.prechody:
-        print(f"{poloha.cas:5.1f} s  {stav.name:14} "
+        print(f"{poloha.cas:5.1f} s  {stav:14} "
               f"x={poloha.x:5.2f} m  y={poloha.y:5.2f} m  yaw={math.degrees(poloha.yaw):6.1f}°")
     print(f"Největší chyba odhadu: {vysledek.chyba_polohy_m:.3f} m, "
           f"{vysledek.chyba_yaw_deg:.2f}°")
@@ -193,7 +197,7 @@ def main():
         if args.graf:
             graf.prehraj()
     if args.vypadek:
-        return int(vysledek.prechody[-1][0] is not Stav.PORUCHA)
+        return int(vysledek.prechody[-1][0] != Stav.PORUCHA)
     return int(not vysledek.dokonceno)
 
 

@@ -7,7 +7,7 @@ from .test_sad import BocniVzdalenosti
 
 def bocni_vzdalenosti(
     rozsahy, uhel_min, krok_uhlu, dosah_min, dosah_max, cas, natoceni=0.0,
-) -> BocniVzdalenosti:
+):
     """Vybere nejbližší paprsek k ±90° v osách dronu.
 
     Natočení LiDARu vůči dronu je kladné doleva. Chybějící nebo

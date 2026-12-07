@@ -20,7 +20,7 @@ def test_centrovani_podle_lidaru_bez_kamery():
     assert povel.vy < 0.0
     povel = nav.krok(0.2, BocniVzdalenosti(1.8, math.inf, 0.2), None)
     assert povel.vy > 0.0
-    assert nav.stav is Stav.CENTERING
+    assert nav.get_stav() == Stav.CENTERING
 
 
 def test_vyjezd_ceka_na_polohu_a_mereny_cil():
@@ -28,12 +28,12 @@ def test_vyjezd_ceka_na_polohu_a_mereny_cil():
     for cas in (0.0, 0.125, 0.25, 0.375):
         povel = nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), None)
     assert povel == Povel()
-    assert nav.stav is Stav.CENTERING
+    assert nav.get_stav() == Stav.CENTERING
 
     # Kamera je připravená, lze založit cíl výjezdu.
     cas = 0.5
     nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), Poloha(0, 0, 0, cas))
-    assert nav.stav is Stav.EXIT_FORWARD
+    assert nav.get_stav() == Stav.EXIT_FORWARD
 
     # Ani po čtyřech sekundách se dvěma ujetými metry výjezd neskončí.
     for _ in range(32):
@@ -41,13 +41,13 @@ def test_vyjezd_ceka_na_polohu_a_mereny_cil():
         povel = nav.krok(
             cas, BocniVzdalenosti(math.inf, math.inf, cas), Poloha(2, 0, 0, cas),
         )
-    assert nav.stav is Stav.EXIT_FORWARD
+    assert nav.get_stav() == Stav.EXIT_FORWARD
     assert povel.vx > 0.0
 
     for _ in range(3):
         cas += 0.125
         nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), Poloha(3, 0, 0, cas))
-    assert nav.stav is Stav.SHIFT_SIDE
+    assert nav.get_stav() == Stav.SHIFT_SIDE
 
 
 def test_opticky_odhad_posunu_a_natoceni():
@@ -57,13 +57,13 @@ def test_opticky_odhad_posunu_a_natoceni():
 
     dron.posun(Povel(vx=0.6, vy=-0.3), 0.1)
     poloha = odhad.aktualizuj(dron.snimek(), dron.vyska, 0.1)
-    assert poloha is not None, odhad.chyba
+    assert poloha is not None, odhad.get_chyba()
     assert abs(poloha.x - 0.06) <= 0.008
     assert abs(poloha.y + 0.03) <= 0.008
 
     dron.posun(Povel(omega=0.4), 0.1)
     poloha = odhad.aktualizuj(dron.snimek(), dron.vyska, 0.2)
-    assert poloha is not None, odhad.chyba
+    assert poloha is not None, odhad.get_chyba()
     assert abs(poloha.yaw - 0.04) <= math.radians(0.5)
 
 
@@ -92,8 +92,8 @@ def test_prulet_tremi_radami():
 
 def test_vypadek_kamery_pri_manevru():
     vysledek = simuluj(vypadek=True)
-    assert vysledek.prechody[-2][0] is Stav.SHIFT_SIDE
-    assert vysledek.prechody[-1][0] is Stav.PORUCHA
+    assert vysledek.prechody[-2][0] == Stav.SHIFT_SIDE
+    assert vysledek.prechody[-1][0] == Stav.PORUCHA
     assert not vysledek.dokonceno
     assert vysledek.posledni_povel == Povel()
     assert 'polohy' in vysledek.duvod_poruchy

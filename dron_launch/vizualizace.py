@@ -78,13 +78,13 @@ class VizualizaceSadu:
                             [p.y, p.y + 0.6 * math.sin(p.yaw)])
         self._cara_chyby.set_data(self._casy[:index + 1], self._chyba_m[:index + 1])
         zdroj = "centrování LiDARem"
-        if vzorek.stav is not Stav.CENTERING:
+        if vzorek.stav != Stav.CENTERING:
             zdroj = "optická zpětná vazba"
-        if vzorek.stav is Stav.PORUCHA:
+        if vzorek.stav == Stav.PORUCHA:
             zdroj = "nulový povel"
         if index == len(self._vzorky) - 1 and self._vysledek.dokonceno:
             zdroj = "průlet dokončen"
-        self._mapa.set_title(f"{p.cas:.1f} s · {vzorek.stav.name}\n{zdroj}", fontsize=11)
+        self._mapa.set_title(f"{p.cas:.1f} s · {vzorek.stav}\n{zdroj}", fontsize=11)
 
     def uloz(self, cesta):
         self._aktualizuj(len(self._vzorky) - 1)

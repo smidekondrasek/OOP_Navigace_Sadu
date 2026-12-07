@@ -6,6 +6,8 @@ volá řadič. Publikuje diagnostický požadavek v osách dronu a stav
 automatu. Výstup sleduje simulátor nebo operátor při přehrávání.
 Centrování využívá pouze LiDAR. Chyba kamery během centrování
 obnoví odhad pro příští výjezd. Během manévru přeruší navigaci.
+Uzel dědí od Node a obsahuje řadič a odhad. Jako adaptér převádí
+zprávy ROS na objekty používané nezávislou navigací a zpět.
 """
 
 import math
@@ -82,12 +84,12 @@ class UzelNavigaceSadu(Node):
             self._chyba_vstupu(f"Neplatný obraz: {chyba}")
             return
         self._poloha = self._odhad.aktualizuj(obraz, vyskomer.range, _sekundy(snimek.header.stamp))
-        if self._odhad.chyba:
-            self._chyba_vstupu(self._odhad.chyba)
+        if self._odhad.get_chyba():
+            self._chyba_vstupu(self._odhad.get_chyba())
 
     def _chyba_vstupu(self, duvod):
         self._poloha = None
-        if self._navigace.probiha_manevr:
+        if self._navigace.probiha_manevr():
             self._navigace.prerus(duvod)
         else:
             self._odhad.reset()
@@ -95,9 +97,9 @@ class UzelNavigaceSadu(Node):
     def _krok(self):
         ted = self.get_clock().now()
         povel = self._navigace.krok(ted.nanoseconds * 1e-9, self._lidar, self._poloha)
-        stav = self._navigace.stav.name
+        stav = self._navigace.get_stav()
         if stav != self._stav:
-            duvod = self._navigace.duvod_poruchy
+            duvod = self._navigace.get_duvod_poruchy()
             self.get_logger().info(f"{stav}: {duvod}" if duvod else stav)
             self._stav = stav
 

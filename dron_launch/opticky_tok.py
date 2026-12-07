@@ -5,9 +5,10 @@ kamery a výška nad zemí v okamžiku pořízení každého snímku. Body
 sledujeme metodou Lucas–Kanade. Robustní odhad z jejich pohybu oddělí
 posun a natočení, které se skládají do lokální polohy pro NavigaceSadu.
 Horní okraj obrazu směřuje dopředu a pravý okraj doprava.
+Kalibrace, kvalita a snímek jsou objekty s explicitním konstruktorem.
+Metody get_kvalita() a get_chyba() zpřístupňují diagnostiku odhadu.
 """
 
-from dataclasses import dataclass
 import math
 
 import cv2
@@ -16,39 +17,37 @@ import numpy as np
 from .test_sad import Poloha
 
 
-@dataclass(frozen=True)
 class KalibraceKamery:
     """Ohniskové vzdálenosti a hlavní bod rektifikovaného snímku v pixelech."""
 
-    fx: float
-    fy: float
-    cx: float
-    cy: float
-
-    def __post_init__(self):
+    def __init__(self, fx, fy, cx, cy):
+        self.fx = fx
+        self.fy = fy
+        self.cx = cx
+        self.cy = cy
         if not all(math.isfinite(v) for v in (self.fx, self.fy, self.cx, self.cy)):
             raise ValueError("Kalibrace musí být konečná.")
         if self.fx <= 0 or self.fy <= 0:
             raise ValueError("Ohniskové vzdálenosti musejí být kladné.")
 
-    def body_na_zemi(self, pixely: np.ndarray, vyska: float) -> np.ndarray:
+    def body_na_zemi(self, pixely, vyska):
         return (pixely - (self.cx, self.cy)) * (vyska / self.fx, vyska / self.fy)
 
 
-@dataclass(frozen=True)
 class KvalitaToku:
-    sledovane_body: int
-    souhlasne_body: int
-    rmse_px: float
-    meritko: float
+    def __init__(self, sledovane_body, souhlasne_body, rmse_px, meritko):
+        self.sledovane_body = sledovane_body
+        self.souhlasne_body = souhlasne_body
+        self.rmse_px = rmse_px
+        self.meritko = meritko
 
 
-@dataclass(frozen=True)
 class _Snimek:
-    obraz: np.ndarray
-    body: np.ndarray
-    vyska: float
-    cas: float
+    def __init__(self, obraz, body, vyska, cas):
+        self.obraz = obraz
+        self.body = body
+        self.vyska = vyska
+        self.cas = cas
 
 
 class OptickyTok:
@@ -59,29 +58,27 @@ class OptickyTok:
     _CHYBA_PX = 2.0
     _ODCHYLKA_MERITKA = 0.10
 
-    def __init__(self, kalibrace: KalibraceKamery, max_interval_s: float = 0.25):
+    def __init__(self, kalibrace, max_interval_s=0.25):
         if not math.isfinite(max_interval_s) or max_interval_s <= 0:
             raise ValueError("Maximální interval snímků musí být konečný a kladný.")
         self._kalibrace = kalibrace
         self._max_interval_s = max_interval_s
         self.reset()
 
-    @property
-    def kvalita(self) -> KvalitaToku | None:
+    def get_kvalita(self):
         return self._kvalita
 
-    @property
-    def chyba(self) -> str | None:
+    def get_chyba(self):
         return self._chyba
 
-    def reset(self) -> None:
+    def reset(self):
         """Smaže referenci a zavede nový počátek lokální soustavy."""
-        self._predchozi: _Snimek | None = None
-        self._poloha: Poloha | None = None
-        self._kvalita: KvalitaToku | None = None
-        self._chyba: str | None = None
+        self._predchozi = None
+        self._poloha = None
+        self._kvalita = None
+        self._chyba = None
 
-    def aktualizuj(self, obraz: np.ndarray, vyska: float, cas: float) -> Poloha | None:
+    def aktualizuj(self, obraz, vyska, cas):
         """Vrátí čerstvou polohu, případně None při čekání nebo ztrátě toku."""
         predchozi = self._predchozi
         if predchozi is not None and self._chyba is not None:
@@ -159,12 +156,12 @@ class OptickyTok:
         self._predchozi = aktualni
         return self._poloha
 
-    def _odmitni(self, duvod: str) -> None:
+    def _odmitni(self, duvod):
         self._chyba = duvod
         return None
 
     @staticmethod
-    def _sleduj_body(predchozi: _Snimek, aktualni: _Snimek) -> tuple[np.ndarray, np.ndarray]:
+    def _sleduj_body(predchozi, aktualni):
         nove, stav, _ = cv2.calcOpticalFlowPyrLK(
             predchozi.obraz, aktualni.obraz, predchozi.body, None,
         )
