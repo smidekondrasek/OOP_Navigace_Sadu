@@ -133,7 +133,7 @@ Po dokončení nájezdu se další detekce konce povolí až po opětovném
 zachycení vegetace LiDARem. To zabraňuje spuštění další otočky ještě
 před vstupem mezi stromy.
 
-## Příprava k obhajobě
+## Použité principy a datové typy
 
 - **Třída a objekt.** `NavigaceSadu` definuje data a metody navigace.
   `nav = NavigaceSadu()` vytvoří konkrétní objekt s vlastním stavem.
@@ -160,10 +160,10 @@ před vstupem mezi stromy.
 - **Pixely a metry.** Převod vyžaduje kalibraci a výšku nad zemí.
   Stejný posun v pixelech odpovídá ve větší výšce větší vzdálenosti.
   Přesnost omezuje mimo jiné odchylka výšky a náklon kamery.
-- **Vlastní přínos.** Ukaž tabulku změn oproti bakalářce, metodu
-  `_rid_manevr`, kontrolu kvality v `OptickyTok` a test reakce na
-  ztrátu měření. Uměj vysvětlit, co počítá OpenCV a jak jeho výsledek
-  používá vlastní kód.
+- **Vazba algoritmů na navigaci.** Metoda `_rid_manevr` počítá povel
+  podle chyby polohy. `OptickyTok` kontroluje kvalitu sledovaných bodů
+  a převádí výsledek OpenCV na odhad pohybu. Test výpadku kamery
+  ověřuje reakci řadiče při ztrátě tohoto odhadu.
 
 ## Optický tok
 
