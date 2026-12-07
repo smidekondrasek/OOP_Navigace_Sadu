@@ -85,7 +85,7 @@ class NavigaceSadu:
     """Jeden krok regulace. Časy měření a volání musejí mít stejný počátek."""
 
     def __init__(self, nastaveni: Nastaveni = Nastaveni()):
-        self._cfg = nastaveni
+        self._nastaveni = nastaveni
         self._stav = Stav.CENTERING
         self._duvod_poruchy = None
         self._start_volna = None
@@ -135,7 +135,7 @@ class NavigaceSadu:
             return Povel()
 
         if self._posledni_scan is not None and (
-            not 0 <= lidar.cas - self._posledni_scan <= self._cfg.limit_mereni_s
+            not 0 <= lidar.cas - self._posledni_scan <= self._nastaveni.limit_mereni_s
         ):
             return self.prerus("Nespojitá časová řada měření.")
         self._posledni_scan = lidar.cas
@@ -143,17 +143,17 @@ class NavigaceSadu:
             return self._centruj(cas, lidar, poloha)
         if not self._platna_poloha(cas, poloha):
             return self.prerus("Výpadek nebo neplatné měření polohy při manévru.")
-        if not 0 <= poloha.cas - self._posledni_poloha <= self._cfg.limit_mereni_s:
+        if not 0 <= poloha.cas - self._posledni_poloha <= self._nastaveni.limit_mereni_s:
             return self.prerus("Nespojitá časová řada polohy při manévru.")
         self._posledni_poloha = poloha.cas
-        if cas - self._zacatek_faze >= self._cfg.limit_faze_s:
+        if cas - self._zacatek_faze >= self._nastaveni.limit_faze_s:
             return self.prerus(f"Nedosažen cíl {self._stav.name} v časovém limitu.")
         return self._rid_manevr(cas, poloha)
 
     def _platny_lidar(self, cas, lidar):
         return (
             lidar is not None
-            and 0 <= cas - lidar.cas <= self._cfg.limit_mereni_s
+            and 0 <= cas - lidar.cas <= self._nastaveni.limit_mereni_s
             and lidar.vlevo > 0
             and lidar.vpravo > 0
         )
@@ -161,21 +161,21 @@ class NavigaceSadu:
     def _platna_poloha(self, cas, poloha):
         return (
             poloha is not None
-            and 0 <= cas - poloha.cas <= self._cfg.limit_mereni_s
+            and 0 <= cas - poloha.cas <= self._nastaveni.limit_mereni_s
             and all(math.isfinite(v) for v in (poloha.x, poloha.y, poloha.yaw))
         )
 
     def _centruj(self, cas, lidar, poloha):
-        vlevo_volno = lidar.vlevo > self._cfg.sirka_konce_m
-        vpravo_volno = lidar.vpravo > self._cfg.sirka_konce_m
+        vlevo_volno = lidar.vlevo > self._nastaveni.sirka_konce_m
+        vpravo_volno = lidar.vpravo > self._nastaveni.sirka_konce_m
         if vlevo_volno and vpravo_volno:
             if self._ceka_na_radek:
                 # Po otočce může být nájezdový cíl ještě před prvními
                 # stromy. Další konec hledáme až po zachycení řady.
-                return Povel(vx=self._cfg.vmax)
+                return Povel(vx=self._nastaveni.vmax)
             if self._start_volna is None:
                 self._start_volna = lidar.cas
-            if lidar.cas - self._start_volna >= self._cfg.potvrzeni_konce_s:
+            if lidar.cas - self._start_volna >= self._nastaveni.potvrzeni_konce_s:
                 # Na hraně řádku čekáme na optickou zpětnou vazbu.
                 if self._platna_poloha(cas, poloha):
                     self._posledni_poloha = poloha.cas
@@ -186,21 +186,21 @@ class NavigaceSadu:
             self._ceka_na_radek = False
             self._start_volna = None
             if vlevo_volno:
-                chyba = self._cfg.odstup_steny_m - lidar.vpravo
+                chyba = self._nastaveni.odstup_steny_m - lidar.vpravo
             elif vpravo_volno:
-                chyba = lidar.vlevo - self._cfg.odstup_steny_m
+                chyba = lidar.vlevo - self._nastaveni.odstup_steny_m
             else:
                 chyba = lidar.vlevo - lidar.vpravo
-        vy = max(-self._cfg.vmax, min(self._cfg.vmax, 0.5 * chyba))
-        return Povel(vx=self._cfg.vmax, vy=vy)
+        vy = max(-self._nastaveni.vmax, min(self._nastaveni.vmax, 0.5 * chyba))
+        return Povel(vx=self._nastaveni.vmax, vy=vy)
 
     def _naplanuj_manevr(self, cas, poloha):
         # Všechny cíle odvodíme z jedné polohy. Chyba při dojezdu do
         # mezicíle se tak nepřenese do souřadnic dalšího cíle.
         c, s = math.cos(poloha.yaw), math.sin(poloha.yaw)
-        vyjezd_x = poloha.x + c * self._cfg.vyjezd_m
-        vyjezd_y = poloha.y + s * self._cfg.vyjezd_m
-        bok = self._dalsi_strana * self._cfg.presun_m
+        vyjezd_x = poloha.x + c * self._nastaveni.vyjezd_m
+        vyjezd_y = poloha.y + s * self._nastaveni.vyjezd_m
+        bok = self._dalsi_strana * self._nastaveni.presun_m
         presun_x, presun_y = vyjezd_x - s * bok, vyjezd_y + c * bok
         otoceny_yaw = poloha.yaw + math.pi
         self._cile = {
@@ -208,8 +208,8 @@ class NavigaceSadu:
             Stav.SHIFT_SIDE: (presun_x, presun_y, poloha.yaw, Stav.TURN_180),
             Stav.TURN_180: (presun_x, presun_y, otoceny_yaw, Stav.ENTER_FORWARD),
             Stav.ENTER_FORWARD: (
-                presun_x - c * self._cfg.najezd_m,
-                presun_y - s * self._cfg.najezd_m,
+                presun_x - c * self._nastaveni.najezd_m,
+                presun_y - s * self._nastaveni.najezd_m,
                 otoceny_yaw,
                 Stav.CENTERING,
             ),
@@ -230,16 +230,16 @@ class NavigaceSadu:
         dx, dy = x - poloha.x, y - poloha.y
         dyaw = yaw - poloha.yaw
         vzdalenost = math.hypot(dx, dy)
-        if vzdalenost <= self._cfg.tolerance_m and abs(dyaw) <= self._cfg.tolerance_yaw:
+        if vzdalenost <= self._nastaveni.tolerance_m and abs(dyaw) <= self._nastaveni.tolerance_yaw:
             if self._v_toleranci_od is None:
                 self._v_toleranci_od = poloha.cas
-            if poloha.cas - self._v_toleranci_od >= self._cfg.potvrzeni_cile_s:
+            if poloha.cas - self._v_toleranci_od >= self._nastaveni.potvrzeni_cile_s:
                 self._prejdi(dalsi, cas)
             return Povel()
 
         self._v_toleranci_od = None
         # Chybu polohy v lokální mapě převedeme do aktuálních os dronu.
         c, s = math.cos(poloha.yaw), math.sin(poloha.yaw)
-        meritko = self._cfg.vmax / max(self._cfg.vmax, vzdalenost)
-        omega = max(-self._cfg.omega_max, min(self._cfg.omega_max, dyaw))
+        meritko = self._nastaveni.vmax / max(self._nastaveni.vmax, vzdalenost)
+        omega = max(-self._nastaveni.omega_max, min(self._nastaveni.omega_max, dyaw))
         return Povel(meritko * (c * dx + s * dy), meritko * (-s * dx + c * dy), omega)
