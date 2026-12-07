@@ -111,7 +111,7 @@ V kořeni projektu spusť s Pythonem 3.10 nebo novějším:
 
 ```sh
 python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
+python -m tests.test_programu
 python -m dron_launch.simulace
 python -m dron_launch.simulace --vypadek
 ```
@@ -151,9 +151,9 @@ před vstupem mezi stromy.
   podmínky nebo ukončení přes `break`.
 - **Test a assert.** Test připraví vstup, spustí metodu a porovná
   výsledek s očekáváním. `assert` při nepravdivé podmínce vyvolá
-  `AssertionError`. Testy zde používají `unittest` a metody jako
-  `self.assertEqual` nebo `self.assertAlmostEqual`, která umožní
-  zvolit toleranci pro desetinné výpočty.
+  `AssertionError`. Testy jsou samostatné funkce s příkazem `assert`.
+  Desetinné výpočty se porovnávají s tolerancí, například
+  `assert abs(poloha.x - 0.06) <= 0.008`.
 - **Princip regulace.** LiDAR centruje mezi stromy. Při koncovém
   manévru řadič od cíle odečte odhadnutou polohu a podle chyby určí
   omezenou rychlost. Časový limit při nedosažení cíle vyvolá poruchu.
