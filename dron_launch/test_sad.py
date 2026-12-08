@@ -58,11 +58,6 @@ class Povel:
         self.vy = vy
         self.omega = omega
 
-    def __eq__(self, druhy):
-        if not isinstance(druhy, Povel):
-            return False
-        return self.vx == druhy.vx and self.vy == druhy.vy and self.omega == druhy.omega
-
 
 class Nastaveni:
     """Parametry v metrech, radiánech a sekundách; po vytvoření se nemění."""

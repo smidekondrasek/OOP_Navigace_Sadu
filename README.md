@@ -71,6 +71,7 @@ python -m tests.test_programu
 Pět testů ověřuje centrování LiDARem bez kamery, výjezd podle změřené polohy,
 optický odhad posunu a úhlu včetně kvality, průlet třemi řadami a přerušení
 při výpadku kamery. Test manévru kontroluje i zastavení při nenalezení další řady.
+Nulový povel se kontroluje zvlášť pro `vx`, `vy` a `omega`.
 Úspěšné dokončení vypíše `Všech 5 testů prošlo.`
 
 ## Objektový návrh

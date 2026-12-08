@@ -168,3 +168,11 @@ python3 -m dron_launch.ros_navigace --ros-args \
 Uzel páruje obraz a výšku s rozdílem časových značek do 50 ms. Všechna měření musejí používat stejný čas jako uzel. Při přehrávání záznamu s publikovaným `/clock` použij `-p use_sim_time:=true`. LiDAR má ve výchozím nastavení osu x shodnou s osou x dronu. Pro jinou montáž nastav `natoceni_lidaru_deg`, kladně doleva. Dosah LiDARu musí přesahovat práh pro detekci konce řádku 3 m.
 
 Výstup uzlu je určený pro diagnostiku a simulaci. ArduCopter přijímá v `GUIDED_NOGPS` cíle orientace. Pro rychlostní povely by byla potřeba samostatná integrace s `GUIDED` a platnou lokální navigací. Ověření proběhlo offline na Windows. Spuštění samotného ROS 2 uzlu, letový kontrolér a přesnost v reálném sadu zůstávají k ověření. [ArduPilot – Guided Mode](https://ardupilot.org/dev/docs/copter-commands-in-guided-mode.html) · [Navigace bez GPS](https://ardupilot.org/copter/docs/common-non-gps-navigation-landing-page.html)
+
+Nulový povel testy ověřují třemi přímými kontrolami:
+
+```python
+assert povel.vx == 0
+assert povel.vy == 0
+assert povel.omega == 0
+```

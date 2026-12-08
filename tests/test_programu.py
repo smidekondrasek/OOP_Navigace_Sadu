@@ -27,7 +27,9 @@ def test_manevr_podle_polohy_a_chybejici_radek():
     nav = NavigaceSadu(Nastaveni(potvrzeni_konce_s=0.25, potvrzeni_cile_s=0.25))
     for cas in (0.0, 0.125, 0.25, 0.375):
         povel = nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), None)
-    assert povel == Povel()
+    assert povel.vx == 0
+    assert povel.vy == 0
+    assert povel.omega == 0
     assert nav.get_stav() == Stav.CENTERING
 
     # Kamera je připravená, lze založit cíl výjezdu.
@@ -66,7 +68,9 @@ def test_manevr_podle_polohy_a_chybejici_radek():
         cas += 0.125
         povel = nav.krok(cas, BocniVzdalenosti(math.inf, math.inf, cas), None)
     assert nav.get_stav() == Stav.PORUCHA
-    assert povel == Povel()
+    assert povel.vx == 0
+    assert povel.vy == 0
+    assert povel.omega == 0
     assert 'řádek' in nav.get_duvod_poruchy()
 
 
@@ -110,7 +114,9 @@ def test_prulet_tremi_radami():
     assert abs(konec.y + 6.0) <= 0.25
     assert vysledek.chyba_polohy_m < 0.4
     assert vysledek.chyba_yaw_deg < 3.0
-    assert vysledek.posledni_povel == Povel()
+    assert vysledek.posledni_povel.vx == 0
+    assert vysledek.posledni_povel.vy == 0
+    assert vysledek.posledni_povel.omega == 0
 
 
 def test_vypadek_kamery_pri_manevru():
@@ -118,7 +124,9 @@ def test_vypadek_kamery_pri_manevru():
     assert vysledek.prechody[-2][0] == Stav.SHIFT_SIDE
     assert vysledek.prechody[-1][0] == Stav.PORUCHA
     assert not vysledek.dokonceno
-    assert vysledek.posledni_povel == Povel()
+    assert vysledek.posledni_povel.vx == 0
+    assert vysledek.posledni_povel.vy == 0
+    assert vysledek.posledni_povel.omega == 0
     assert 'polohy' in vysledek.duvod_poruchy
 
 

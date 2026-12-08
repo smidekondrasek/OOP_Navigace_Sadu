@@ -14,7 +14,7 @@ a při této kontrole nebyl dostupný. Přehled proto nepopisuje její obsah.
 | [02 Základy Pythonu](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/02_python_basics_2.ipynb) | Funkce, výchozí argumenty, seznam vzorků, n-tice cílů a slovník `_cile` |
 | [03 Základy OOP](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/03_oop_basics.ipynb) | `class`, `__init__`, `self`, atributy, metody, konvence `_` pro vnitřní stav |
 | [04 Dědičnost a polymorfismus](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/04_inheritance_and_polymorphism.ipynb) | `UzelNavigaceSadu(Node)` a inicializace předka přes `super()`; ROS pracuje s objektem jako s uzlem |
-| [05 KOS](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/05_kos_exercise.py) | Spolupráce objektů, složení objektu z dalších objektů, `__eq__` u `Povel`, výjimka při neplatném nastavení |
+| [05 KOS](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/05_kos_exercise.py) | Spolupráce objektů, složení objektu z dalších objektů, výjimka při neplatném nastavení |
 | [06 Spojové seznamy](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/06_linked_lists.ipynb) | Práce s objekty a grafy Matplotlib; vlastní spojový seznam navigace nepotřebuje |
 | [07 Stromy](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/07_trees.ipynb) | Strom není pro tento řadič potřebný; cíle jsou přímo dostupné podle stavu |
 | [08 Řazení](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/08_sorting.ipynb) | Záznam vzniká v časovém pořadí, vlastní třídicí algoritmus nemá v tomto programu účel |
@@ -65,8 +65,8 @@ může zahrnovat i další probíranou látku.
   nazvaný `double`. Jeho `float` používá obvykle dvojitou přesnost.
 - **Porovnání.** `Stav.CENTERING` je pojmenovaný řetězec uložený jako
   atribut třídy. Stavy se porovnávají pomocí `==`. Zápis `is None`
-  ověřuje chybějící hodnotu. Metoda `Povel.__eq__` určuje, kdy jsou
-  dva povely stejné podle svých tří rychlostí, například v testu zastavení.
+  ověřuje chybějící hodnotu. Nulový povel se v testech ověřuje třemi
+  samostatnými příkazy `assert` pro `vx`, `vy` a `omega`.
 - **For a while.** `for` prochází zadanou posloupnost, například
   časové kroky vytvořené pomocí `range`. `while` opakuje tělo,
   dokud platí podmínka. Při jeho použití se musí zajistit změna
