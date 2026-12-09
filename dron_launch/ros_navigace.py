@@ -50,6 +50,8 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         self._poloha = None
         self._lidar = None
         self._stav = None
+        self._posledni_popis = None
+        self._podrobny_vypis = self.declare_parameter("podrobny_vypis", False).value
         self._kroky_od_vypisu = 20  # Výpis přibližně jednou za sekundu.
         self._povolit_guided = self.declare_parameter("povolit_guided", False).value
         self._fc = None
@@ -162,11 +164,18 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
             self._ridim_fc = self._povolit_guided
             povel = self._navigace.krok(cas, self._lidar, self._poloha)
         stav = self._navigace.get_stav()
-        zmena_stavu = stav != self._stav
-        if stav != self._stav:
-            duvod = self._navigace.get_duvod_poruchy()
-            self.get_logger().info(f"{stav}: {duvod}" if duvod else stav)
-            self._stav = stav
+        self._stav = stav
+        popis = self._navigace.get_popis_stavu()
+        if self._blokace_fc and not self._navigace.get_duvod_poruchy():
+            popis = self._blokace_fc
+        zmena_popisu = popis != self._posledni_popis
+        if zmena_popisu:
+            self.get_logger().info(f"UDÁLOST: {popis}")
+            if self._navigace.probiha_manevr() and not self._podrobny_vypis:
+                self.get_logger().info(self._navigace.get_popis_cile())
+                self.get_logger().info("Požadované rychlosti: +vx vpřed, +vy vlevo, +ω vlevo; vz=0.")
+                self.get_logger().info(self._navigace.HLAVICKA_PRUBEHU)
+            self._posledni_popis = popis
 
         zprava = TwistStamped()
         zprava.header.stamp = ted.to_msg()
@@ -181,16 +190,15 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         if odeslat_fc:
             self._posli_guided(povel, ted)
         self._kroky_od_vypisu += 1
-        if zmena_stavu or self._kroky_od_vypisu >= 20:
+        if zmena_popisu or self._kroky_od_vypisu >= 20:
             vystup = "ROS diagnostika"
             if self._povolit_guided:
-                vystup = "MAVROS GUIDED" if odeslat_fc else "GUIDED čekání"
-            self.get_logger().info(
-                f"{vystup} | {stav} | vx={povel.vx:+.2f} m/s | "
-                f"vy={povel.vy:+.2f} m/s | omega={povel.omega:+.2f} rad/s"
-            )
-            if self._blokace_fc:
-                self.get_logger().info(self._blokace_fc)
+                vystup = "Povel předán MAVROSu" if odeslat_fc else "GUIDED čekání"
+            radek = self._navigace.get_radek_prubehu(cas, self._poloha, povel)
+            if self._podrobny_vypis:
+                radek = self._navigace.get_popis_kroku(cas, self._lidar, self._poloha, povel)
+            if radek is not None:
+                self.get_logger().info(f"{vystup} | {radek}")
             self._kroky_od_vypisu = 0
 
 

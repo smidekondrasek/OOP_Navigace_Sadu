@@ -73,10 +73,10 @@ python -m pip install -r requirements.txt
 python -m dron_launch.basic_tests
 ```
 
-Pro výpis povelů při testovacím průletu a výpadku kamery přidej `--vypis`:
+Krátké události a tabulka průběhu manévrů se vypisují automaticky. Pro samotný závěrečný výsledek použij `--tise`:
 
 ```sh
-python -m dron_launch.basic_tests --vypis
+python -m dron_launch.basic_tests --tise
 ```
 
 Soubor `dron_launch/basic_tests.py` obsahuje přesně pět funkcí s `assert`.
@@ -147,19 +147,49 @@ assert povel.vy == 0
 assert povel.omega == 0
 ```
 
-## Výpis povelů
+## Výpis průběhu
 
-Výpis `MODEL` ukazuje povely v offline testu, přibližně po sekundě modelového
-času a při změně stavu. Není to komunikace s ROS ani skutečným dronem.
-Závěr průletu vypíše `DOKONCENO` a nulové rychlosti, výpadek kamery stav `PORUCHA`.
+Běžné spuštění ukáže krátké české události a tabulku pouze během výjezdu,
+bočního přesunu, otočky a nájezdu. Mezi stromy se vypisují jen důležité události.
+Nad tabulkou je cíl x, y a směr ve stejné lokální mapě jako odhad.
+Sloupce obsahují čas od začátku scénáře, vzdálenost do cíle
+a požadované rychlosti vx, vy a omega. Odhad polohy a chyba směru
+jsou dostupné pouze v podrobném výpisu `--podrobne`. Průběh se obnovuje přibližně po sekundě modelového
+času; test může běžet rychleji než skutečný čas.
 
-Spuštěný ROS uzel vypisuje `ROS diagnostika` po publikování zprávy,
-přibližně jednou za sekundu a při změně stavu. Zprávy se dále publikují
-každých 0,05 s; omezený je pouze výpis v terminálu.
-`vx` je rychlost dopředu, `vy` doleva v m/s a `omega` rychlost otáčení v rad/s.
-Topic diagnostiky je `/navigace_sadu/diagnosticky_povel`. Výpis `MAVROS GUIDED`
-znamená publikování zprávy pro MAVROS, nikoli potvrzení jejího přijetí nebo
-provedení ve FC. `GUIDED čekání` znamená, že se zpráva do MAVROSu neposlala.
+`Zbývá` je přímá vzdálenost od odhadu kamery k cíli aktuální fáze, nikoli
+přesné změření skutečné zbývající dráhy. Pomlčky `--` označují chybějící nebo
+staré měření. Při poruše se zobrazí důvod a požadavek na zastavení.
+Rychlosti jsou výslovně označené jako požadavek řadiče: kladné vx vpřed,
+kladné vy doleva a kladná omega otáčí doleva. vx/vy jsou v m/s, omega v rad/s.
+Cíl a chyba směru jsou pro čitelnost ve stupních. Nejde o naměřené rychlosti.
+MAVROS dostává tyto požadované vx, vy, vz=0 a omega; cíl a odhad do této
+rychlostní zprávy neposíláme. Převod os provede MAVROS podle popisu níže.
+
+Test výpadku kamery musí záměrně skončit poruchou a nulovým povelem.
+Až potom příkazy `assert` potvrdí, že reakce byla správná.
+
+Podrobný výpis LiDARu, odhadnuté polohy a požadovaných rychlostí zapne
+`--podrobne`; přepínač `--tise` vypíše pouze závěrečný výsledek pěti testů.
+Starší `--vypis` nadále funguje jako běžný přehledný výpis.
+
+V aktuálně připravené složce projektu na Windows použij:
+
+```powershell
+.\.venv\Scripts\python.exe -m dron_launch.basic_tests
+.\.venv\Scripts\python.exe -m dron_launch.basic_tests --podrobne
+.\.venv\Scripts\python.exe -m dron_launch.basic_tests --tise
+```
+
+Složka `.venv` obsahuje místní Python a knihovny, není součástí navigačního
+algoritmu ani distribuovaného ZIPu. Na jiném počítači se musí prostředí připravit
+znovu; po instalaci Pythonu a knihoven platí obecné příkazy uvedené výše.
+
+ROS uzel používá stejnou tabulku přes logger. Parametr `podrobny_vypis:=true`
+zapne podrobnou diagnostiku. `Povel předán MAVROSu` znamená publikování zprávy,
+nikoli potvrzení vykonání ve FC. Perioda publikování zůstává 0,05 s; omezený
+je pouze textový výpis. Metody `get_popis_stavu()`, `get_popis_cile()`, `get_radek_prubehu()` a
+`get_popis_kroku()` vracejí text a nemění řízení ani jeho cíle.
 
 ## Rychlostní výstup pro GUIDED
 

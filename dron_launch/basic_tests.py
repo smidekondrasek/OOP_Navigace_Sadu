@@ -1,4 +1,4 @@
-# Pět základních testů s assert a model připravující jejich vstupy.
+# Pět testů s assert a model vstupů; výchozí český výpis vypne --tise.
 # Model vytváří syntetické snímky země a boční vzdálenosti LiDARu.
 # Řadič dostává optický odhad, skutečná poloha slouží jen k hodnocení.
 # Pevný scénář ověřuje dva přesuny mezi třemi řadami a výpadek kamery.
@@ -102,8 +102,8 @@ def test_opticky_odhad_posunu_a_natoceni():
     assert abs(poloha.yaw - 0.04) <= math.radians(0.5)
 
 
-def test_prulet_tremi_radami(vypis=False):
-    vysledek = simuluj(vypis=vypis)
+def test_prulet_tremi_radami(vypis=False, podrobne=False):
+    vysledek = simuluj(vypis=vypis, podrobne=podrobne)
     stavy = []
     for stav, poloha in vysledek.prechody:
         stavy.append(stav)
@@ -125,10 +125,12 @@ def test_prulet_tremi_radami(vypis=False):
     assert vysledek.posledni_povel.vx == 0
     assert vysledek.posledni_povel.vy == 0
     assert vysledek.posledni_povel.omega == 0
+    if vypis:
+        print("Test průletu třemi řadami: PROŠEL.")
 
 
-def test_vypadek_kamery_pri_manevru(vypis=False):
-    vysledek = simuluj(vypadek=True, vypis=vypis)
+def test_vypadek_kamery_pri_manevru(vypis=False, podrobne=False):
+    vysledek = simuluj(vypadek=True, vypis=vypis, podrobne=podrobne)
     assert vysledek.prechody[-2][0] == Stav.SHIFT_SIDE
     assert vysledek.prechody[-1][0] == Stav.PORUCHA
     assert not vysledek.dokonceno
@@ -136,6 +138,8 @@ def test_vypadek_kamery_pri_manevru(vypis=False):
     assert vysledek.posledni_povel.vy == 0
     assert vysledek.posledni_povel.omega == 0
     assert 'polohy' in vysledek.duvod_poruchy
+    if vypis:
+        print("Test výpadku kamery: PROŠEL (očekávaná porucha a nulový povel).")
 
 
 # Pomocný model: vytváří snímky a provádí povely pouze pro testy.
@@ -213,7 +217,7 @@ class Vysledek:
         self.dokonceno = dokonceno
 
 
-def simuluj(vypadek=False, vypis=False):
+def simuluj(vypadek=False, vypis=False, podrobne=False):
     # Pevný testovací sad: tři koridory, délka 6 m, rozteč 3 m.
     sad = Sad()
     dron = ModelDronu()
@@ -223,6 +227,11 @@ def simuluj(vypadek=False, vypis=False):
     max_poloha = max_yaw = 0.0
     dokoncene_presuny = 0
     dokonceno = False
+    posledni_popis = None
+    if vypis:
+        print("\nTEST: výpadek kamery během manévru" if vypadek else "\nTEST: průlet třemi řadami")
+        print("MODEL: syntetické vstupy, povely se do ROS ani FC neposílají.")
+        print("Rychlosti v tabulce jsou POŽADOVANÉ: +vx vpřed, +vy vlevo, +ω otáčení vlevo.")
     # Nejvýše 243 s; dosažení limitu znamená neúspěch testu.
     for krok in range(2430):
         cas = krok / 10
@@ -234,11 +243,25 @@ def simuluj(vypadek=False, vypis=False):
         if poloha is not None:
             max_poloha = max(max_poloha, math.hypot(poloha.x - skutecna.x, poloha.y - skutecna.y))
             max_yaw = max(max_yaw, abs(math.degrees(poloha.yaw - skutecna.yaw)))
-        povel = nav.krok(cas, sad.lidar(skutecna), poloha)
+        lidar = sad.lidar(skutecna)
+        povel = nav.krok(cas, lidar, poloha)
         # Offline výpis ukazuje požadavek řadiče, žádná zpráva se do ROS neposílá.
-        if vypis and (krok % 10 == 0 or nav.get_stav() != prechody[-1][0]):
-            print(f"MODEL {cas:5.1f} s | {nav.get_stav()} | vx={povel.vx:+.2f} m/s | "
-                  f"vy={povel.vy:+.2f} m/s | omega={povel.omega:+.2f} rad/s")
+        popis = nav.get_popis_stavu()
+        if vypis:
+            if popis != posledni_popis:
+                print(f"\n{cas:5.1f} s: {popis}")
+                if nav.probiha_manevr() and not podrobne:
+                    print(nav.get_popis_cile())
+                    print(nav.HLAVICKA_PRUBEHU)
+                    print("-" * len(nav.HLAVICKA_PRUBEHU))
+            if krok % 10 == 0 or popis != posledni_popis:
+                if podrobne:
+                    print(nav.get_popis_kroku(cas, lidar, poloha, povel))
+                else:
+                    radek = nav.get_radek_prubehu(cas, poloha, povel)
+                    if radek is not None:
+                        print(radek)
+        posledni_popis = popis
         if nav.get_stav() != prechody[-1][0]:
             prechody.append((nav.get_stav(), skutecna))
             if nav.get_stav() == Stav.CENTERING:
@@ -251,8 +274,10 @@ def simuluj(vypadek=False, vypis=False):
             dokonceno = True
             povel = Povel()
             if vypis:
-                print(f"MODEL {cas:5.1f} s | DOKONCENO | vx=+0.00 m/s | "
-                      "vy=+0.00 m/s | omega=+0.00 rad/s")
+                print(f"\n{cas:5.1f} s: Průlet třemi řadami dokončen podle mapy modelu.")
+                print("Požadovaný pohyb zastaven.")
+                if podrobne:
+                    print(nav.get_popis_kroku(cas, lidar, poloha, povel))
             break
         dron.posun(povel, 0.1)
     duvod = nav.get_duvod_poruchy()
@@ -264,9 +289,17 @@ def simuluj(vypadek=False, vypis=False):
 
 
 if __name__ == "__main__":
+    vypis = "--tise" not in sys.argv
+    podrobne = "--podrobne" in sys.argv
     test_centrovani_podle_lidaru_bez_kamery()
+    if vypis:
+        print("Test 1/5: centrování LiDARem bez kamery PROŠEL.")
     test_manevr_podle_polohy_a_chybejici_radek()
+    if vypis:
+        print("Test 2/5: koncový manévr podle polohy a chybějící řada PROŠEL.")
     test_opticky_odhad_posunu_a_natoceni()
-    test_prulet_tremi_radami(vypis="--vypis" in sys.argv)
-    test_vypadek_kamery_pri_manevru(vypis="--vypis" in sys.argv)
+    if vypis:
+        print("Test 3/5: optický odhad posunu a natočení PROŠEL.")
+    test_prulet_tremi_radami(vypis=vypis, podrobne=podrobne)
+    test_vypadek_kamery_pri_manevru(vypis=vypis, podrobne=podrobne)
     print("Všech 5 testů prošlo.")

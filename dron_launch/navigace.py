@@ -6,7 +6,7 @@
 # Polohu ve skutečném toku dat poskytuje OptickyTok. Uzel ROS 2
 # i offline simulace používají stejný řadič.
 # Datové objekty mají vlastní konstruktor __init__. Stav automatu zůstává
-# uvnitř řadiče; ostatní objekty jej čtou metodou get_stav().
+# uvnitř řadiče; get_stav() jej čte, get_popis_stavu/kroku vracejí text.
 #
 # V řádku se dron centruje pouze podle LiDARu a polohu z kamery ignoruje.
 # Po potvrzení konce řádku automat naplánuje výjezd, boční přesun, otočku o 180°
@@ -256,3 +256,84 @@ class NavigaceSadu:
         meritko = self._nastaveni.vmax / max(self._nastaveni.vmax, vzdalenost)
         omega = max(-self._nastaveni.omega_max, min(self._nastaveni.omega_max, dyaw))
         return Povel(meritko * (c * dx + s * dy), meritko * (-s * dx + c * dy), omega)
+
+    def get_popis_stavu(self):  # Text pro člověka; stav ani povely nemění.
+        if self._stav == Stav.PORUCHA:
+            return f"PORUCHA: {self._duvod_poruchy} Požadované rychlosti jsou nulové."
+        if self._stav == Stav.CENTERING:
+            if self._posledni_scan is None:
+                return "Čekám na platný sken LiDARu."
+            if self._ceka_na_radek:
+                return "Cíl nájezdu potvrzen, čekám na zachycení další řady LiDARem."
+            if self._start_volna is not None:
+                if self._posledni_scan - self._start_volna >= self._nastaveni.potvrzeni_konce_s:
+                    return "Konec řady potvrzen, čekám na platný odhad polohy z kamery."
+                return "Ověřuji konec řady pomocí LiDARu."
+            return "Průlet řadou, centrování podle LiDARu."
+        popisy = {
+            Stav.EXIT_FORWARD: "Konec řady potvrzen, zahajuji výjezd.",
+            Stav.SHIFT_SIDE: "Cíl výjezdu potvrzen, zahajuji přesun do sousední řady.",
+            Stav.TURN_180: "Cíl bočního přesunu potvrzen, zahajuji otočku o 180°.",
+            Stav.ENTER_FORWARD: "Cíl otočky potvrzen, najíždím do další řady.",
+        }
+        return popisy[self._stav]
+
+    HLAVICKA_PRUBEHU = "Čas [s] | Zbývá [m] | vx [m/s] | vy [m/s] | ω [rad/s]"
+
+    def get_popis_cile(self):
+        # Cíl i odhad kamery používají stejnou lokální mapu.
+        if not self.probiha_manevr():
+            return None
+        x, y, yaw, dalsi = self._cile[self._stav]
+        return f"Cíl v mapě: x={x:.2f} m, y={y:.2f} m, směr={math.degrees(yaw):.1f}°"
+
+    def get_radek_prubehu(self, cas, poloha, povel):
+        # Rychlosti jsou požadavek řadiče, nikoli měření skutečného letu.
+        if not self.probiha_manevr():
+            return None
+        mereni = f"{'--':>9}"
+        if self._platna_poloha(cas, poloha):
+            x, y, yaw, dalsi = self._cile[self._stav]
+            vzdalenost = math.hypot(x - poloha.x, y - poloha.y)
+            mereni = f"{vzdalenost:9.2f}"
+        return (f"{cas:7.1f} | {mereni} | {povel.vx:+8.2f} | "
+                f"{povel.vy:+8.2f} | {povel.omega:+9.2f}")
+
+    def get_popis_kroku(self, cas, lidar, poloha, povel):
+        # Zbývající vzdálenost je vzdálenost od odhadu k aktuálnímu cíli.
+        nazvy = {
+            Stav.CENTERING: "Průlet řadou", Stav.EXIT_FORWARD: "Výjezd",
+            Stav.SHIFT_SIDE: "Boční přesun", Stav.TURN_180: "Otočka",
+            Stav.ENTER_FORWARD: "Nájezd", Stav.PORUCHA: "Porucha",
+        }
+        mereni = "Zbývající vzdálenost neurčena."
+        if self.probiha_manevr():
+            if self._platna_poloha(cas, poloha):
+                x, y, yaw, dalsi = self._cile[self._stav]
+                vzdalenost = math.hypot(x - poloha.x, y - poloha.y)
+                chyba_uhlu = math.degrees(yaw - poloha.yaw)
+                if abs(chyba_uhlu) < 0.05:
+                    chyba_uhlu = 0.0  # Pouze zaokrouhlení výpisu, regulace se nemění.
+                mereni = (f"odhad=({poloha.x:.2f}, {poloha.y:.2f}) m | "
+                          f"do cíle={vzdalenost:.2f} m | chyba směru={chyba_uhlu:+.1f}°")
+            else:
+                mereni = "Odhad polohy není platný, vzdálenost do cíle nelze určit."
+        elif self._stav == Stav.CENTERING:
+            if self._platny_lidar(cas, lidar):
+                vlevo = "volno" if math.isinf(lidar.vlevo) else f"{lidar.vlevo:.2f} m"
+                vpravo = "volno" if math.isinf(lidar.vpravo) else f"{lidar.vpravo:.2f} m"
+                mereni = f"LiDAR vlevo={vlevo}, vpravo={vpravo}"
+            else:
+                mereni = "Čekám na platné měření LiDARu."
+        pohyb = "povel: zastavit (všechny rychlosti 0)"
+        if povel.vx != 0 or povel.vy != 0 or povel.omega != 0:
+            smer_x = "vpřed" if povel.vx >= 0 else "vzad"
+            smer_y = "vlevo" if povel.vy >= 0 else "vpravo"
+            smer_otaceni = "vlevo" if povel.omega >= 0 else "vpravo"
+            otaceni = "otáčení 0.0°/s"
+            if abs(math.degrees(povel.omega)) >= 0.05:
+                otaceni = f"otáčení {smer_otaceni} {abs(math.degrees(povel.omega)):.1f}°/s"
+            pohyb = (f"povel: {smer_x} {abs(povel.vx):.2f} m/s, "
+                     f"{smer_y} {abs(povel.vy):.2f} m/s, "
+                     f"{otaceni}")
+        return f"{cas:5.1f} s | {nazvy[self._stav]} | {mereni} | {pohyb}"
