@@ -23,8 +23,7 @@ k přerušení neúspěšného manévru, nikoli k potvrzení ujeté vzdálenosti
 | `dron_launch/opticky_tok.py` | Odhad lokální polohy a natočení z kamery |
 | `dron_launch/lidar.py` | Výběr bočních vzdáleností ze skenu LiDARu |
 | `dron_launch/ros_navigace.py` | Volitelný ROS 2 adaptér a diagnostický výstup |
-| `tests/basic_tests.py` | Pět testovacích funkcí s příkazy `assert` |
-| `tests/pomocne.py` | Syntetické snímky a pevný model pohybu potřebný pro testy |
+| `dron_launch/basic_tests.py` | Pět funkcí s `assert` a pomocný model vytvářející testovací vstupy |
 
 ## Instalace a testy
 
@@ -33,7 +32,7 @@ obsahující tento README a spusť:
 
 ```sh
 python -m pip install -r requirements.txt
-python -m tests.basic_tests
+python -m dron_launch.basic_tests
 ```
 
 Potřebné knihovny jsou NumPy a OpenCV. Testy nevyžadují ROS 2 ani dron.
