@@ -2,7 +2,7 @@
 
 import math
 
-from .test_sad import BocniVzdalenosti
+from .navigace import BocniVzdalenosti
 
 
 def bocni_vzdalenosti(

@@ -23,11 +23,11 @@ metrický převod, skládání polohy a její využití v regulátoru.
 
 ## Struktura projektu
 
-- `dron_launch/test_sad.py` obsahuje třídu `NavigaceSadu`. Vstupem jsou boční vzdálenosti a lokální poloha. Výstupem je požadavek na rychlost v osách dronu.
+- `dron_launch/navigace.py` obsahuje třídu `NavigaceSadu`. Vstupem jsou boční vzdálenosti a lokální poloha. Výstupem je požadavek na rychlost v osách dronu.
 - `dron_launch/opticky_tok.py` obsahuje třídu `OptickyTok`. Z dvojic snímků odhaduje polohu a natočení pro navigaci.
 - `dron_launch/ros_navigace.py` propojuje navigaci s obrazem, výškoměrem a LiDARem v ROS 2. Převod skenu je v `lidar.py`.
 - `tests/pomocne.py` vytváří syntetické snímky a pevný scénář průletu pro testy.
-- `tests/test_programu.py` obsahuje pět základních testů.
+- `tests/basic_tests.py` obsahuje pět základních testů.
 
 LiDAR řídí centrování mezi stromy a potvrzuje konec řádku. Ve stavu `CENTERING` řadič používá pouze boční vzdálenosti z LiDARu. Po potvrzení konce řádku čeká s nulovým povelem na čerstvou polohu z kamery. Od místa výjezdu odvodí cíle pro výjezd, boční přesun, otočku a nájezd. Při těchto manévrech vyhodnocuje chybu x, y a yaw z optického toku. Do další fáze lze přejít po potvrzení cíle čerstvými měřeními. Po nájezdu se vrací k centrování LiDARem. Čas slouží k potvrzení detekce a jako limit pro přerušení manévru.
 
@@ -71,10 +71,10 @@ Konstrukce instancí, metody a dědičnost odpovídají tématům cvičení. [Cv
 
 ```sh
 python -m pip install -r requirements.txt
-python -m tests.test_programu
+python -m tests.basic_tests
 ```
 
-Soubor `tests/test_programu.py` obsahuje přesně pět funkcí s `assert`.
+Soubor `tests/basic_tests.py` obsahuje přesně pět funkcí s `assert`.
 Ověřují centrování bez kamery, koncový manévr podle změřené polohy,
 optický odhad, průlet třemi koridory a výpadek kamery. Nulový povel
 se kontroluje zvlášť pro `vx`, `vy` a `omega`. Testy spouštěj bez `-O`.

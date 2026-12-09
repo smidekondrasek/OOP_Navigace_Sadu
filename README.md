@@ -19,11 +19,11 @@ k přerušení neúspěšného manévru, nikoli k potvrzení ujeté vzdálenosti
 
 | Soubor | Obsah |
 | --- | --- |
-| `dron_launch/test_sad.py` | Hlavní řadič, datové třídy, stavy a cíle manévrů |
+| `dron_launch/navigace.py` | Hlavní řadič, datové třídy, stavy a cíle manévrů |
 | `dron_launch/opticky_tok.py` | Odhad lokální polohy a natočení z kamery |
 | `dron_launch/lidar.py` | Výběr bočních vzdáleností ze skenu LiDARu |
 | `dron_launch/ros_navigace.py` | Volitelný ROS 2 adaptér a diagnostický výstup |
-| `tests/test_programu.py` | Pět testovacích funkcí s příkazy `assert` |
+| `tests/basic_tests.py` | Pět testovacích funkcí s příkazy `assert` |
 | `tests/pomocne.py` | Syntetické snímky a pevný model pohybu potřebný pro testy |
 
 ## Instalace a testy
@@ -33,7 +33,7 @@ obsahující tento README a spusť:
 
 ```sh
 python -m pip install -r requirements.txt
-python -m tests.test_programu
+python -m tests.basic_tests
 ```
 
 Potřebné knihovny jsou NumPy a OpenCV. Testy nevyžadují ROS 2 ani dron.

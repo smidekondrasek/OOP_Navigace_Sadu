@@ -24,7 +24,7 @@ from std_msgs.msg import String
 
 from .lidar import bocni_vzdalenosti
 from .opticky_tok import KalibraceKamery, OptickyTok
-from .test_sad import NavigaceSadu
+from .navigace import NavigaceSadu
 
 
 def _sekundy(znacka):

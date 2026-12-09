@@ -4,7 +4,7 @@ import math
 
 from dron_launch.opticky_tok import OptickyTok
 from tests.pomocne import ModelDronu, simuluj
-from dron_launch.test_sad import (
+from dron_launch.navigace import (
     BocniVzdalenosti, Nastaveni, NavigaceSadu, Poloha, Povel, Stav,
 )
 

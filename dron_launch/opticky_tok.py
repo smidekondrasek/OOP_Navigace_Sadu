@@ -14,7 +14,7 @@ import math
 import cv2
 import numpy as np
 
-from .test_sad import Poloha
+from .navigace import Poloha
 
 
 class KalibraceKamery:

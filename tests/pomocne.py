@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from dron_launch.opticky_tok import KalibraceKamery, OptickyTok
-from dron_launch.test_sad import (
+from dron_launch.navigace import (
     BocniVzdalenosti, Nastaveni, NavigaceSadu, Poloha, Povel, Stav,
 )
 
