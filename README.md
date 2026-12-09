@@ -22,7 +22,7 @@ k přerušení neúspěšného manévru, nikoli k potvrzení ujeté vzdálenosti
 | `dron_launch/navigace.py` | Hlavní řadič, datové třídy, stavy a cíle manévrů |
 | `dron_launch/opticky_tok.py` | Odhad lokální polohy a natočení z kamery |
 | `dron_launch/lidar.py` | Výběr bočních vzdáleností ze skenu LiDARu |
-| `dron_launch/ros_navigace.py` | Volitelný ROS 2 adaptér a diagnostický výstup |
+| `dron_launch/ros_navigace.py` | ROS 2 adaptér, diagnostika a rychlostní povely pro GUIDED přes MAVROS |
 | `dron_launch/basic_tests.py` | Pět funkcí s `assert` a pomocný model vytvářející testovací vstupy |
 
 ## Instalace a testy
@@ -69,13 +69,14 @@ Při centrování řadič používá LiDAR.
 
 ## ROS 2 a omezení ověření
 
-ROS adaptér přijímá obraz, výšku a sken a publikuje diagnostický povel.
+ROS adaptér přijímá obraz, výšku a sken. Publikuje diagnostiku a po explicitním povolení také rychlostní povely pro ArduCopter v `GUIDED` přes MAVROS.
 Jeho instalace a spuštění jsou popsané v [technické dokumentaci](docs/fungovani.md#připojení-k-ros-2).
 
 Ověření proběhlo pouze pomocí pěti offline testů. Pomocný model nezahrnuje
 letovou dynamiku, náklon ani poryvy větru. Optický odhad může driftovat.
-ROS uzel ani skutečný let nejsou ověřené; výstup adaptéru není dokončeným
-řízením letového kontroléru v režimu `GUIDED_NOGPS`.
+Propojení pro `GUIDED` bylo ověřeno offline s náhradami ROS zpráv a publisherů.
+Celý ROS/MAVROS proces, ArduPilot SITL ani skutečný let zde ověřené nejsou.
+Režim `GUIDED_NOGPS` tento rychlostní výstup nepodporuje.
 
 ## Další dokumentace
 
@@ -92,6 +93,20 @@ Spuštěný ROS uzel vypisuje `ROS diagnostika` po publikování zprávy,
 přibližně jednou za sekundu a při změně stavu. Zprávy se dále publikují
 každých 0,05 s; omezený je pouze výpis v terminálu.
 `vx` je rychlost dopředu, `vy` doleva v m/s a `omega` rychlost otáčení v rad/s.
-Topic je `/navigace_sadu/diagnosticky_povel`. Adaptér neposílá příkazy
-letovému kontroléru. K tomu by byla nutná další integrace s platnou lokální
-navigací a vhodným režimem FC; samotný výpis nepotvrzuje přijetí ani provedení povelu.
+Topic diagnostiky je `/navigace_sadu/diagnosticky_povel`. Výpis `MAVROS GUIDED`
+znamená publikování zprávy pro MAVROS, nikoli potvrzení jejího přijetí nebo
+provedení ve FC. `GUIDED čekání` znamená, že se zpráva do MAVROSu neposlala.
+
+## Výstup do flight kontroléru
+
+Adaptér podporuje rychlostní povely pro ArduCopter v `GUIDED` přes MAVROS.
+Zapíná je parametr `povolit_guided:=true`; výchozí režim je pouze diagnostický.
+Používá `/mavros/setpoint_raw/local`, souřadnice těla dronu a nulovou svislou
+rychlost. Vyžaduje připojený a odjištěný FC v GUIDED a čerstvou lokální polohu.
+Program sám neodjišťuje motory, nevzlétá a nepřepíná letový režim.
+
+FC potřebuje vlastní platný navigační odhad. Předávání naší optické odometrie
+do EKF není součástí tohoto projektu. Převod zpráv a blokování při výpadcích
+byly ověřeny offline; celá ROS/MAVROS/SITL sestava a skutečný let zatím ne.
+Podmínky, maska zprávy, převod os a postup ověření jsou v
+[technické dokumentaci](docs/fungovani.md#rychlostní-výstup-pro-guided).

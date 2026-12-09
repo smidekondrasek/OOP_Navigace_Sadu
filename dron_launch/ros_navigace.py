@@ -1,9 +1,12 @@
-# Propojení navigace s ROS 2 pro simulaci a přehrávání měření.
+# Propojení navigace s ROS 2 a volitelně s ArduCopterem v GUIDED.
 #
 # Uzel páruje snímky kamery s měřením výšky podle časových značek,
 # ze skenu vybírá vzdálenosti vlevo a vpravo a v pravidelné smyčce
 # volá řadič. Publikuje diagnostický požadavek v osách dronu a stav
-# automatu. Výstup sleduje simulátor nebo operátor při přehrávání.
+# automatu. S povolit_guided=true předává rychlosti také MAVROSu.
+# FC musí být připojený, odjištěný, v GUIDED a poskytovat čerstvou
+# lokální polohu. Program neodjišťuje motory, nevzlétá ani nemění režim.
+# Při ztrátě podmínek po zahájení řízení se navigace zablokuje poruchou.
 # Centrování využívá pouze LiDAR. Chyba kamery během centrování
 # obnoví odhad pro příští výjezd. Během manévru přeruší navigaci.
 # Uzel dědí od Node a obsahuje řadič a odhad. Jako adaptér převádí
@@ -13,7 +16,8 @@
 import math
 
 from cv_bridge import CvBridge, CvBridgeError
-from geometry_msgs.msg import TwistStamped
+from geometry_msgs.msg import PoseStamped, TwistStamped
+from mavros_msgs.msg import PositionTarget, State
 from message_filters import ApproximateTimeSynchronizer, Subscriber
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -24,7 +28,7 @@ from std_msgs.msg import String
 
 from .lidar import bocni_vzdalenosti
 from .opticky_tok import KalibraceKamery, OptickyTok
-from .navigace import NavigaceSadu
+from .navigace import NavigaceSadu, Povel
 
 
 def _sekundy(znacka):
@@ -47,6 +51,18 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         self._lidar = None
         self._stav = None
         self._kroky_od_vypisu = 20  # Výpis přibližně jednou za sekundu.
+        self._povolit_guided = self.declare_parameter("povolit_guided", False).value
+        self._fc = None
+        self._cas_fc = None
+        self._cas_polohy_fc = None
+        self._ridim_fc = False
+        self._blokace_fc = ""
+        if self._povolit_guided:
+            self._guided_pub = self.create_publisher(PositionTarget, "/mavros/setpoint_raw/local", 10)
+            self._fc_sub = self.create_subscription(State, "/mavros/state", self._stav_fc, 10)
+            self._pose_sub = self.create_subscription(
+                PoseStamped, "/mavros/local_position/pose", self._poloha_fc, qos_profile_sensor_data,
+            )
         self._ramec = self.declare_parameter("ramec_dronu", "base_link").value
         natoceni = self.declare_parameter("natoceni_lidaru_deg", 0.0).value
         self._natoceni_lidaru = math.radians(natoceni)
@@ -95,9 +111,56 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         else:
             self._odhad.reset()
 
+    def _stav_fc(self, zprava):  # Heartbeat z FC přes MAVROS.
+        self._fc = zprava
+        self._cas_fc = self.get_clock().now().nanoseconds * 1e-9
+
+    def _poloha_fc(self, zprava):  # Odhad FC je oddělený od polohy pro manévr.
+        p = zprava.pose.position
+        self._cas_polohy_fc = None
+        if all(math.isfinite(v) for v in (p.x, p.y, p.z)):
+            self._cas_polohy_fc = _sekundy(zprava.header.stamp)
+
+    def _spojeni_guided(self, cas):
+        return (self._fc is not None and self._cas_fc is not None
+                and 0 <= cas - self._cas_fc <= 2.5
+                and self._fc.connected and self._fc.armed and self._fc.mode == "GUIDED")
+
+    def _duvod_blokace_guided(self, cas):
+        if not self._spojeni_guided(cas):
+            return "Čekám na připojený a odjištěný FC v režimu GUIDED."
+        if self._cas_polohy_fc is None or not 0 <= cas - self._cas_polohy_fc <= 0.5:
+            return "Chybí čerstvá lokální poloha FC; ověř EKF a telemetrii."
+        return ""
+
+    def _posli_guided(self, povel, ted):
+        zprava = PositionTarget()
+        zprava.header.stamp = ted.to_msg()
+        zprava.header.frame_id = "base_link"
+        zprava.coordinate_frame = PositionTarget.FRAME_BODY_NED
+        # Použijeme všechny tři rychlosti a yaw_rate, ignorujeme polohu a zrychlení.
+        zprava.type_mask = (PositionTarget.IGNORE_PX | PositionTarget.IGNORE_PY
+                            | PositionTarget.IGNORE_PZ | PositionTarget.IGNORE_AFX
+                            | PositionTarget.IGNORE_AFY | PositionTarget.IGNORE_AFZ
+                            | PositionTarget.IGNORE_YAW)
+        # ROS vstup je FLU (dopředu, doleva, nahoru). Převod na FRD udělá MAVROS.
+        zprava.velocity.x = povel.vx
+        zprava.velocity.y = povel.vy
+        zprava.velocity.z = 0.0  # Nulová svislá rychlost, nejde o vzlet ani přistání.
+        zprava.yaw_rate = povel.omega
+        self._guided_pub.publish(zprava)
+
     def _krok(self):  # Callback pravidelného časovače.
         ted = self.get_clock().now()
-        povel = self._navigace.krok(ted.nanoseconds * 1e-9, self._lidar, self._poloha)
+        cas = ted.nanoseconds * 1e-9
+        self._blokace_fc = self._duvod_blokace_guided(cas) if self._povolit_guided else ""
+        if self._blokace_fc:
+            if self._ridim_fc:
+                self._navigace.prerus(self._blokace_fc)
+            povel = Povel()  # Před připravením FC neposouváme stavový automat.
+        else:
+            self._ridim_fc = self._povolit_guided
+            povel = self._navigace.krok(cas, self._lidar, self._poloha)
         stav = self._navigace.get_stav()
         zmena_stavu = stav != self._stav
         if stav != self._stav:
@@ -113,12 +176,21 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         zprava.twist.angular.z = povel.omega
         self._povel_pub.publish(zprava)
         self._stav_pub.publish(String(data=stav))
+        # Při poruše odhadu posíláme nulu; při převzetí pilotem již do FC nevstupujeme.
+        odeslat_fc = self._povolit_guided and self._spojeni_guided(cas)
+        if odeslat_fc:
+            self._posli_guided(povel, ted)
         self._kroky_od_vypisu += 1
         if zmena_stavu or self._kroky_od_vypisu >= 20:
+            vystup = "ROS diagnostika"
+            if self._povolit_guided:
+                vystup = "MAVROS GUIDED" if odeslat_fc else "GUIDED čekání"
             self.get_logger().info(
-                f"ROS diagnostika | {stav} | vx={povel.vx:+.2f} m/s | "
+                f"{vystup} | {stav} | vx={povel.vx:+.2f} m/s | "
                 f"vy={povel.vy:+.2f} m/s | omega={povel.omega:+.2f} rad/s"
             )
+            if self._blokace_fc:
+                self.get_logger().info(self._blokace_fc)
             self._kroky_od_vypisu = 0
 
 

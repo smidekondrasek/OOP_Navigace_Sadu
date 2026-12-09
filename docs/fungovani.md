@@ -116,7 +116,8 @@ Odhad kontroluje počet, podíl a rozložení bodů souhlasících s modelem a m
 
 ## Připojení k ROS 2
 
-Pro ROS 2 Humble na Ubuntu nainstaluj balíky `ros-humble-cv-bridge`,
+Pro ROS 2 Humble na Ubuntu nainstaluj balíky `ros-humble-mavros`,
+`ros-humble-mavros-msgs`, `ros-humble-cv-bridge`,
 `ros-humble-message-filters`, `python3-opencv` a `python3-numpy`. Použij systémový
 Python ROS 2. Hodnoty parametrů níže patří syntetické kameře, pro vlastní snímky dosaď její kalibraci.
 
@@ -136,7 +137,7 @@ python3 -m dron_launch.ros_navigace --ros-args \
 
 Uzel páruje obraz a výšku s rozdílem časových značek do 50 ms. Všechna měření musejí používat stejný čas jako uzel. Při přehrávání záznamu s publikovaným `/clock` použij `-p use_sim_time:=true`. LiDAR má ve výchozím nastavení osu x shodnou s osou x dronu. Pro jinou montáž nastav `natoceni_lidaru_deg`, kladně doleva. Dosah LiDARu musí přesahovat práh pro detekci konce řádku 3 m.
 
-Výstup uzlu je určený pro diagnostiku a simulaci. ArduCopter přijímá v `GUIDED_NOGPS` cíle orientace. Pro rychlostní povely by byla potřeba samostatná integrace s `GUIDED` a platnou lokální navigací. Ověření proběhlo offline na Windows. Spuštění samotného ROS 2 uzlu, letový kontrolér a přesnost v reálném sadu zůstávají k ověření. [ArduPilot – Guided Mode](https://ardupilot.org/dev/docs/copter-commands-in-guided-mode.html) · [Navigace bez GPS](https://ardupilot.org/copter/docs/common-non-gps-navigation-landing-page.html)
+Výchozí spuštění poskytuje diagnostiku. Volitelný výstup pro `GUIDED` je popsán níže. `GUIDED_NOGPS` přijímá povely orientace, proto do něj tento adaptér rychlosti neposílá. Ověření proběhlo offline na Windows s náhradami ROS zpráv. Celý ROS/MAVROS proces, ArduPilot SITL a skutečný let zůstávají k ověření. [ArduPilot – Guided Mode](https://ardupilot.org/dev/docs/copter-commands-in-guided-mode.html) · [Navigace bez GPS](https://ardupilot.org/copter/docs/common-non-gps-navigation-landing-page.html)
 
 Nulový povel testy ověřují třemi přímými kontrolami:
 
@@ -156,6 +157,71 @@ Spuštěný ROS uzel vypisuje `ROS diagnostika` po publikování zprávy,
 přibližně jednou za sekundu a při změně stavu. Zprávy se dále publikují
 každých 0,05 s; omezený je pouze výpis v terminálu.
 `vx` je rychlost dopředu, `vy` doleva v m/s a `omega` rychlost otáčení v rad/s.
-Topic je `/navigace_sadu/diagnosticky_povel`. Adaptér neposílá příkazy
-letovému kontroléru. K tomu by byla nutná další integrace s platnou lokální
-navigací a vhodným režimem FC; samotný výpis nepotvrzuje přijetí ani provedení povelu.
+Topic diagnostiky je `/navigace_sadu/diagnosticky_povel`. Výpis `MAVROS GUIDED`
+znamená publikování zprávy pro MAVROS, nikoli potvrzení jejího přijetí nebo
+provedení ve FC. `GUIDED čekání` znamená, že se zpráva do MAVROSu neposlala.
+
+## Rychlostní výstup pro GUIDED
+
+Tok povelů je `NavigaceSadu → PositionTarget → MAVROS → MAVLink → ArduCopter`.
+Výchozí `povolit_guided=false` ponechá pouze diagnostiku. Pro výstup do MAVROSu
+se uzel spustí s parametrem:
+
+```sh
+python3 -m dron_launch.ros_navigace --ros-args \
+  -p fx:=250.0 -p fy:=255.0 -p cx:=128.0 -p cy:=96.0 \
+  -p povolit_guided:=true
+```
+
+Čísla jsou kalibrace testovací kamery; u vlastní kamery použij její kalibraci.
+MAVROS musí být zvlášť spuštěný a připojený k FC nebo SITL. Pluginy `sys_status`,
+`local_position` a `setpoint_raw` musí být povolené. Pro standardní namespace
+adaptér používá:
+
+| Směr | Topic | Typ |
+| --- | --- | --- |
+| Z FC | `/mavros/state` | `mavros_msgs/State` |
+| Z FC | `/mavros/local_position/pose` | `geometry_msgs/PoseStamped` |
+| Do MAVROSu | `/mavros/setpoint_raw/local` | `mavros_msgs/PositionTarget` |
+
+Při jiné jmenné oblasti použij ROS remapování těchto tří témat. Na stejný
+setpoint topic nemá současně posílat povely jiný řadič.
+
+Před řízením musí pilot zajistit vzlet do pracovní výšky a režim `GUIDED`.
+Uzel sám nemění režim, neodjišťuje motory a nevzlétá. Vyžaduje `connected`,
+`armed`, přesný režim `GUIDED`, stav FC přijatý nejvýše před 2,5 s a konečnou
+lokální polohu se značkou ne starší než 0,5 s. Časy musejí být synchronizované;
+v SITL s `/clock` používej odpovídající `use_sim_time` u všech uzlů.
+Lokální polohu je vhodné streamovat alespoň 10 Hz. Toto je kontrola dostupnosti
+a čerstvosti, nikoli úplná diagnostika zdraví EKF.
+
+FC musí mít funkční odhad polohy a rychlosti, například z GPS nebo správně
+nakonfigurované externí navigace. Tento projekt neposílá optickou odometrii
+do EKF FC. Objekt `Poloha` z kamery zde slouží řadiči koncových manévrů;
+lokální poloha z MAVROSu se kontroluje zvlášť jako podmínka provozu FC.
+Samotná přítomnost kamery tedy nezaručuje použitelnost GUIDED bez GPS.
+
+Zpráva používá `FRAME_BODY_NED=8`, `type_mask=1479` (poloha, zrychlení a
+absolutní yaw ignorovány). Aktivní jsou `velocity.x/y/z` a `yaw_rate`.
+`velocity.z=0` žádá nulovou svislou rychlost. Výstup se obnovuje po 0,05 s.
+Na ROS straně se předávají osy FLU: x dopředu, y doleva, z nahoru a kladná
+úhlová rychlost doleva. MAVROS je převádí na MAVLink FRD/NED, takže se v
+Pythonu `vy` ani `omega` neobracejí podruhé. `header.frame_id` tento převod
+neřídí; rozhoduje `coordinate_frame`.
+
+Před připravením FC automat stojí. Při ztrátě podmínek po zahájení řízení
+přejde do trvalé poruchy. Jestliže FC zůstává dostupný a v GUIDED, posílá
+nulové rychlosti. Po přepnutí pilotem do jiného režimu, zajištění motorů
+pilotem nebo ztrátě spojení setpointy neposílá. Obnovení telemetrie poruchu
+neodblokuje; nové zahájení vyžaduje nový uzel. Ukončení procesu nebo úplná
+ztráta spojení vyžaduje správně nastavené failsafe FC; nulový povel sám
+nezaručuje držení polohy při poruše navigačního odhadu.
+
+První ověření celé sestavy patří do ArduPilot SITL: ověřit směr všech os,
+obě otočky, přijímané setpointy a reakci na ztrátu měření nebo změnu režimu.
+Zde proběhlo pouze offline ověření převodu a rozhodovací logiky; nelze je
+vydávat za ověřený skutečný let.
+
+[Podporované povely ArduPilot](https://ardupilot.org/dev/docs/copter-commands-in-guided-mode.html) ·
+[Zpracování PositionTarget v MAVROS](https://github.com/mavlink/mavros/blob/ros2/mavros/src/plugins/setpoint_raw.cpp) ·
+[Odhad bez GPS](https://ardupilot.org/dev/docs/mavlink-nongps-position-estimation.html)
