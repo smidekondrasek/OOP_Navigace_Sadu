@@ -1,14 +1,14 @@
-"""Propojení navigace s ROS 2 pro simulaci a přehrávání měření.
-
-Uzel páruje snímky kamery s měřením výšky podle časových značek,
-ze skenu vybírá vzdálenosti vlevo a vpravo a v pravidelné smyčce
-volá řadič. Publikuje diagnostický požadavek v osách dronu a stav
-automatu. Výstup sleduje simulátor nebo operátor při přehrávání.
-Centrování využívá pouze LiDAR. Chyba kamery během centrování
-obnoví odhad pro příští výjezd. Během manévru přeruší navigaci.
-Uzel dědí od Node a obsahuje řadič a odhad. Jako adaptér převádí
-zprávy ROS na objekty používané nezávislou navigací a zpět.
-"""
+# Propojení navigace s ROS 2 pro simulaci a přehrávání měření.
+#
+# Uzel páruje snímky kamery s měřením výšky podle časových značek,
+# ze skenu vybírá vzdálenosti vlevo a vpravo a v pravidelné smyčce
+# volá řadič. Publikuje diagnostický požadavek v osách dronu a stav
+# automatu. Výstup sleduje simulátor nebo operátor při přehrávání.
+# Centrování využívá pouze LiDAR. Chyba kamery během centrování
+# obnoví odhad pro příští výjezd. Během manévru přeruší navigaci.
+# Uzel dědí od Node a obsahuje řadič a odhad. Jako adaptér převádí
+# zprávy ROS na objekty používané nezávislou navigací a zpět.
+#
 
 import math
 
@@ -31,9 +31,9 @@ def _sekundy(znacka):
     return znacka.sec + znacka.nanosec * 1e-9
 
 
-class UzelNavigaceSadu(Node):
+class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS Node.
     def __init__(self):
-        super().__init__("navigace_sadu")
+        super().__init__("navigace_sadu")  # Inicializace knihovního předka.
         # Záporná výchozí ohniska vyžadují explicitní kalibraci kamery.
         fx = self.declare_parameter("fx", -1.0).value
         fy = self.declare_parameter("fy", -1.0).value
@@ -66,13 +66,13 @@ class UzelNavigaceSadu(Node):
         self._synchronizace.registerCallback(self._snimek)
         self._timer = self.create_timer(0.05, self._krok)
 
-    def _scan(self, msg):
+    def _scan(self, msg):  # Callback po přijetí skenu LiDARu.
         self._lidar = bocni_vzdalenosti(
             msg.ranges, msg.angle_min, msg.angle_increment, msg.range_min,
             msg.range_max, _sekundy(msg.header.stamp), self._natoceni_lidaru,
         )
 
-    def _snimek(self, snimek, vyskomer):
+    def _snimek(self, snimek, vyskomer):  # Callback spárovaného obrazu a výšky.
         if not (math.isfinite(vyskomer.range)
                 and 0 <= vyskomer.min_range <= vyskomer.range <= vyskomer.max_range
                 and vyskomer.range > 0):
@@ -94,7 +94,7 @@ class UzelNavigaceSadu(Node):
         else:
             self._odhad.reset()
 
-    def _krok(self):
+    def _krok(self):  # Callback pravidelného časovače.
         ted = self.get_clock().now()
         povel = self._navigace.krok(ted.nanoseconds * 1e-9, self._lidar, self._poloha)
         stav = self._navigace.get_stav()

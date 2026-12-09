@@ -1,11 +1,11 @@
-"""Offline ukázka navigace se syntetickými snímky a bočním snosem.
-
-Model pohybu provádí povely řadiče v diskrétních krocích. Poloha
-modelu určuje obraz statické země. Řadič dostává pouze optický odhad
-a syntetické boční vzdálenosti. Při výpadku obrazu se měření přeruší.
-Funkce simuluj vytváří spolupracující objekty a výsledky ukládá do
-objektů Vzorek a Vysledek, které následně čte vizualizace.
-"""
+# Offline ukázka navigace se syntetickými snímky a bočním snosem.
+#
+# Model pohybu provádí povely řadiče v diskrétních krocích. Poloha
+# modelu určuje obraz statické země. Řadič dostává pouze optický odhad
+# a syntetické boční vzdálenosti. Při výpadku obrazu se měření přeruší.
+# Funkce simuluj vytváří spolupracující objekty a výsledky ukládá do
+# objektů Vzorek a Vysledek, které následně čte vizualizace.
+#
 
 import argparse
 import math
@@ -35,7 +35,7 @@ class ParametrySimulace:
 
 
 class Sad:
-    """Koridory mezi rovnoběžnými pásy vegetace s konečnou délkou."""
+    # Koridory mezi rovnoběžnými pásy vegetace s konečnou délkou.
 
     def __init__(self, parametry):
         self.parametry = parametry
@@ -81,13 +81,13 @@ class ModelDronu:
     def poloha(self, cas):
         return Poloha(self._x, self._y, self._yaw, cas)
 
-    def posun(self, povel, dt):
+    def posun(self, povel, dt):  # Model provede povel po časový krok dt.
         c, s = math.cos(self._yaw), math.sin(self._yaw)
         self._x += dt * (c * povel.vx - s * povel.vy)
         self._y += dt * (s * povel.vx + c * povel.vy + self._snos)
         self._yaw += dt * povel.omega
 
-    def snimek(self):
+    def snimek(self):  # Vytvoří obraz země pro současnou polohu.
         c, s = math.cos(self._yaw), math.sin(self._yaw)
         u = 700 - 115 * (self._y + s * self._dopredu + c * self._doleva)
         v = 1070 - 115 * (self._x + c * self._dopredu - s * self._doleva)
@@ -167,7 +167,7 @@ def simuluj(vypadek=False, parametry=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description="Offline simulace navigace dronu v sadu.")
     parser.add_argument("--vypadek", action="store_true", help="Zatemní kameru při bočním přesunu.")
     parser.add_argument("--rady", type=int, default=3, help="Počet projížděných řad (výchozí 3).")
     parser.add_argument("--delka", type=float, default=6.0, help="Délka řad v metrech.")

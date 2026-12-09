@@ -1,9 +1,9 @@
-"""Grafické přehrání vypočteného průletu sadem a export výsledku.
-
-Vizualizace čte záznam simulace. Zobrazuje pásy vegetace, trajektorie,
-směr dronu a chybu odhadu v čase. Stejná data se používají při
-přehrávání v okně i při uložení výsledného obrázku.
-"""
+# Grafické přehrání vypočteného průletu sadem a export výsledku.
+#
+# Vizualizace čte záznam simulace. Zobrazuje pásy vegetace, trajektorie,
+# směr dronu a chybu odhadu v čase. Stejná data se používají při
+# přehrávání v okně i při uložení výsledného obrázku.
+#
 
 import math
 

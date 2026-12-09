@@ -1,27 +1,27 @@
-"""Řízení meandrového průjezdu dronu ovocným sadem.
-
-NavigaceSadu.krok přijímá boční vzdálenosti z LiDARu, odhad lokální
-polohy (x, y, yaw) a aktuální čas. Vrací požadovanou dopřednou, boční
-a úhlovou rychlost v souřadném systému dronu.
-Polohu ve skutečném toku dat poskytuje OptickyTok. Uzel ROS 2
-i offline simulace používají stejný řadič.
-Datové objekty mají vlastní konstruktor __init__. Stav automatu zůstává
-uvnitř řadiče; ostatní objekty jej čtou metodou get_stav().
-
-V řádku se dron centruje pouze podle LiDARu a polohu z kamery ignoruje.
-Po potvrzení konce řádku automat naplánuje výjezd, boční přesun, otočku o 180°
-a nájezd do sousedního řádku. Do dalšího stavu přejde, až čerstvá
-měření potvrdí polohu a natočení v toleranci. Před výjezdem čeká na
-platnou polohu. Při ztrátě polohy během manévru, ztrátě LiDARu nebo
-překročení časového limitu vrátí nulový povel a zablokuje další pohyb.
-Stejná pojistka platí při nenalezení další řady LiDARem po nájezdu.
-"""
+# Řízení meandrového průjezdu dronu ovocným sadem.
+#
+# NavigaceSadu.krok přijímá boční vzdálenosti z LiDARu, odhad lokální
+# polohy (x, y, yaw) a aktuální čas. Vrací požadovanou dopřednou, boční
+# a úhlovou rychlost v souřadném systému dronu.
+# Polohu ve skutečném toku dat poskytuje OptickyTok. Uzel ROS 2
+# i offline simulace používají stejný řadič.
+# Datové objekty mají vlastní konstruktor __init__. Stav automatu zůstává
+# uvnitř řadiče; ostatní objekty jej čtou metodou get_stav().
+#
+# V řádku se dron centruje pouze podle LiDARu a polohu z kamery ignoruje.
+# Po potvrzení konce řádku automat naplánuje výjezd, boční přesun, otočku o 180°
+# a nájezd do sousedního řádku. Do dalšího stavu přejde, až čerstvá
+# měření potvrdí polohu a natočení v toleranci. Před výjezdem čeká na
+# platnou polohu. Při ztrátě polohy během manévru, ztrátě LiDARu nebo
+# překročení časového limitu vrátí nulový povel a zablokuje další pohyb.
+# Stejná pojistka platí při nenalezení další řady LiDARem po nájezdu.
+#
 
 import math
 
 
 class Stav:
-    """Pojmenované řetězcové konstanty pro stavy navigace."""
+    # Pojmenované řetězcové konstanty pro stavy navigace.
 
     CENTERING = "CENTERING"
     EXIT_FORWARD = "EXIT_FORWARD"
@@ -32,17 +32,17 @@ class Stav:
 
 
 class Poloha:
-    """Lokální x, y v metrech a spojitý yaw v radiánech, kladně doleva."""
+    # Lokální x, y v metrech a spojitý yaw v radiánech, kladně doleva.
 
-    def __init__(self, x, y, yaw, cas):
-        self.x = x
+    def __init__(self, x, y, yaw, cas):  # Nastaví údaje jedné konkrétní polohy.
+        self.x = x  # Argument x uloží do atributu této instance.
         self.y = y
         self.yaw = yaw
         self.cas = cas
 
 
 class BocniVzdalenosti:
-    """Vzdálenosti v metrech; +inf znamená platný paprsek bez odrazu."""
+    # Vzdálenosti v metrech; +inf znamená platný paprsek bez odrazu.
 
     def __init__(self, vlevo, vpravo, cas):
         self.vlevo = vlevo
@@ -51,16 +51,16 @@ class BocniVzdalenosti:
 
 
 class Povel:
-    """Rychlosti v osách dronu (x dopředu, y doleva), yaw v rad/s."""
+    # Rychlosti v osách dronu (x dopředu, y doleva), yaw v rad/s.
 
-    def __init__(self, vx=0.0, vy=0.0, omega=0.0):
-        self.vx = vx
-        self.vy = vy
-        self.omega = omega
+    def __init__(self, vx=0.0, vy=0.0, omega=0.0):  # Výchozí povel má všechny rychlosti nulové.
+        self.vx = vx  # Rychlost dopředu v m/s.
+        self.vy = vy  # Rychlost doleva v m/s.
+        self.omega = omega  # Úhlová rychlost v rad/s.
 
 
 class Nastaveni:
-    """Parametry v metrech, radiánech a sekundách; po vytvoření se nemění."""
+    # Parametry v metrech, radiánech a sekundách; po vytvoření se nemění.
 
     def __init__(
         self, vyjezd_m=3.0, presun_m=3.0, najezd_m=3.0, tolerance_m=0.15,
@@ -95,7 +95,7 @@ class Nastaveni:
 
 
 class NavigaceSadu:
-    """Jeden krok regulace. Časy měření a volání musejí mít stejný počátek."""
+    # Jeden krok regulace. Časy měření a volání musejí mít stejný počátek.
 
     def __init__(self, nastaveni=None):
         if nastaveni is None:
@@ -113,24 +113,24 @@ class NavigaceSadu:
         self._cile = {}
         self._ceka_na_radek = False
 
-    def get_stav(self):
+    def get_stav(self):  # Zvenku umožní přečíst aktuální fázi.
         return self._stav
 
-    def get_duvod_poruchy(self):
+    def get_duvod_poruchy(self):  # Vrátí důvod přerušení nebo None.
         return self._duvod_poruchy
 
-    def probiha_manevr(self):
+    def probiha_manevr(self):  # Určí, zda je nutná poloha z kamery.
         return self._stav in (
             Stav.EXIT_FORWARD, Stav.SHIFT_SIDE, Stav.TURN_180, Stav.ENTER_FORWARD,
         )
 
     def prerus(self, duvod):
-        """Zablokuje další pohyb. Opětovný start vyžaduje novou instanci."""
+        # Zablokuje další pohyb. Opětovný start vyžaduje novou instanci.
         self._stav = Stav.PORUCHA
         self._duvod_poruchy = duvod
         return Povel()
 
-    def krok(self, cas, lidar, poloha):
+    def krok(self, cas, lidar, poloha):  # Jeden krok řízení vrátí nový Povel.
         if self._stav == Stav.PORUCHA:
             return Povel()
         if not math.isfinite(cas) or (
@@ -160,7 +160,7 @@ class NavigaceSadu:
             return self.prerus(f"Nedosažen cíl {self._stav} v časovém limitu.")
         return self._rid_manevr(cas, poloha)
 
-    def _platny_lidar(self, cas, lidar):
+    def _platny_lidar(self, cas, lidar):  # Ověří čerstvost a boční vzdálenosti.
         return (
             lidar is not None
             and 0 <= cas - lidar.cas <= self._nastaveni.limit_mereni_s
@@ -168,14 +168,14 @@ class NavigaceSadu:
             and lidar.vpravo > 0
         )
 
-    def _platna_poloha(self, cas, poloha):
+    def _platna_poloha(self, cas, poloha):  # Ověří čerstvost a konečné souřadnice.
         return (
             poloha is not None
             and 0 <= cas - poloha.cas <= self._nastaveni.limit_mereni_s
             and all(math.isfinite(v) for v in (poloha.x, poloha.y, poloha.yaw))
         )
 
-    def _centruj(self, cas, lidar, poloha):
+    def _centruj(self, cas, lidar, poloha):  # Mezi stromy koriguje polohu LiDARem.
         vlevo_volno = lidar.vlevo > self._nastaveni.sirka_konce_m
         vpravo_volno = lidar.vpravo > self._nastaveni.sirka_konce_m
         if vlevo_volno and vpravo_volno:
@@ -207,7 +207,7 @@ class NavigaceSadu:
         vy = max(-self._nastaveni.vmax, min(self._nastaveni.vmax, 0.5 * chyba))
         return Povel(vx=self._nastaveni.vmax, vy=vy)
 
-    def _naplanuj_manevr(self, cas, poloha):
+    def _naplanuj_manevr(self, cas, poloha):  # Odvodí cíle z jedné výchozí polohy.
         # Všechny cíle odvodíme z jedné polohy. Chyba při dojezdu do
         # mezicíle se tak nepřenese do souřadnic dalšího cíle.
         c, s = math.cos(poloha.yaw), math.sin(poloha.yaw)
@@ -229,7 +229,7 @@ class NavigaceSadu:
         }
         self._prejdi(Stav.EXIT_FORWARD, cas)
 
-    def _prejdi(self, stav, cas):
+    def _prejdi(self, stav, cas):  # Změní fázi a obnoví její časové údaje.
         self._stav = stav
         self._zacatek_faze = cas
         self._v_toleranci_od = None
@@ -238,7 +238,7 @@ class NavigaceSadu:
             self._start_volna = None
             self._dalsi_strana *= -1
 
-    def _rid_manevr(self, cas, poloha):
+    def _rid_manevr(self, cas, poloha):  # Řídí rychlosti podle chyby cíle.
         x, y, yaw, dalsi = self._cile[self._stav]
         dx, dy = x - poloha.x, y - poloha.y
         dyaw = yaw - poloha.yaw

@@ -1,4 +1,4 @@
-"""Převod úhlového skenu LiDARu na boční vzdálenosti pro řadič."""
+# Převod úhlového skenu LiDARu na boční vzdálenosti pro řadič.
 
 import math
 
@@ -8,11 +8,11 @@ from .test_sad import BocniVzdalenosti
 def bocni_vzdalenosti(
     rozsahy, uhel_min, krok_uhlu, dosah_min, dosah_max, cas, natoceni=0.0,
 ):
-    """Vybere nejbližší paprsek k ±90° v osách dronu.
-
-    Natočení LiDARu vůči dronu je kladné doleva. Chybějící nebo
-    neplatný paprsek vrací NaN. Bezodrazový paprsek vrací známý dosah.
-    """
+    # Vybere nejbližší paprsek k ±90° v osách dronu.
+    #
+    # Natočení LiDARu vůči dronu je kladné doleva. Chybějící nebo
+    # neplatný paprsek vrací NaN. Bezodrazový paprsek vrací známý dosah.
+    #
     def vzdalenost(smer):
         if not len(rozsahy) or not all(math.isfinite(v) for v in (
             uhel_min, krok_uhlu, dosah_min, dosah_max, natoceni,

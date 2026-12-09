@@ -1,13 +1,13 @@
-"""Odhad lokální polohy z optického toku kamery mířící kolmo k zemi.
-
-Vstupem jsou po sobě jdoucí rektifikované šedotónové snímky, kalibrace
-kamery a výška nad zemí v okamžiku pořízení každého snímku. Body
-sledujeme metodou Lucas–Kanade. Robustní odhad z jejich pohybu oddělí
-posun a natočení, které se skládají do lokální polohy pro NavigaceSadu.
-Horní okraj obrazu směřuje dopředu a pravý okraj doprava.
-Kalibrace, kvalita a snímek jsou objekty s explicitním konstruktorem.
-Metody get_kvalita() a get_chyba() zpřístupňují diagnostiku odhadu.
-"""
+# Odhad lokální polohy z optického toku kamery mířící kolmo k zemi.
+#
+# Vstupem jsou po sobě jdoucí rektifikované šedotónové snímky, kalibrace
+# kamery a výška nad zemí v okamžiku pořízení každého snímku. Body
+# sledujeme metodou Lucas–Kanade. Robustní odhad z jejich pohybu oddělí
+# posun a natočení, které se skládají do lokální polohy pro NavigaceSadu.
+# Horní okraj obrazu směřuje dopředu a pravý okraj doprava.
+# Kalibrace, kvalita a snímek jsou objekty s explicitním konstruktorem.
+# Metody get_kvalita() a get_chyba() zpřístupňují diagnostiku odhadu.
+#
 
 import math
 
@@ -18,7 +18,7 @@ from .test_sad import Poloha
 
 
 class KalibraceKamery:
-    """Ohniskové vzdálenosti a hlavní bod rektifikovaného snímku v pixelech."""
+    # Ohniskové vzdálenosti a hlavní bod rektifikovaného snímku v pixelech.
 
     def __init__(self, fx, fy, cx, cy):
         self.fx = fx
@@ -30,7 +30,7 @@ class KalibraceKamery:
         if self.fx <= 0 or self.fy <= 0:
             raise ValueError("Ohniskové vzdálenosti musejí být kladné.")
 
-    def body_na_zemi(self, pixely, vyska):
+    def body_na_zemi(self, pixely, vyska):  # Kalibrace a výška převádějí pixely na metry.
         return (pixely - (self.cx, self.cy)) * (vyska / self.fx, vyska / self.fy)
 
 
@@ -51,7 +51,7 @@ class _Snimek:
 
 
 class OptickyTok:
-    """Skládá přírůstky polohy a spojitého yaw od prvního snímku."""
+    # Skládá přírůstky polohy a spojitého yaw od prvního snímku.
 
     _MIN_BODU = 12
     _MIN_PODIL = 0.65
@@ -65,21 +65,21 @@ class OptickyTok:
         self._max_interval_s = max_interval_s
         self.reset()
 
-    def get_kvalita(self):
+    def get_kvalita(self):  # Zpřístupní poslední kontrolu kvality.
         return self._kvalita
 
-    def get_chyba(self):
+    def get_chyba(self):  # Zpřístupní důvod odmítnutého odhadu.
         return self._chyba
 
     def reset(self):
-        """Smaže referenci a zavede nový počátek lokální soustavy."""
+        # Smaže referenci a zavede nový počátek lokální soustavy.
         self._predchozi = None
         self._poloha = None
         self._kvalita = None
         self._chyba = None
 
     def aktualizuj(self, obraz, vyska, cas):
-        """Vrátí čerstvou polohu, případně None při čekání nebo ztrátě toku."""
+        # Vrátí čerstvou polohu, případně None při čekání nebo ztrátě toku.
         predchozi = self._predchozi
         if predchozi is not None and self._chyba is not None:
             return None
@@ -161,7 +161,7 @@ class OptickyTok:
         return None
 
     @staticmethod
-    def _sleduj_body(predchozi, aktualni):
+    def _sleduj_body(predchozi, aktualni):  # Sleduje stejné body vpřed a zpět.
         nove, stav, _ = cv2.calcOpticalFlowPyrLK(
             predchozi.obraz, aktualni.obraz, predchozi.body, None,
         )

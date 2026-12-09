@@ -1,4 +1,4 @@
-"""Pět základních testů navigace, optického odhadu a simulace."""
+# Pět základních testů navigace, optického odhadu a simulace.
 
 import math
 

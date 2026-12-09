@@ -1,1 +1,1 @@
-"""Základní testy programu."""
+# Základní testy programu.
