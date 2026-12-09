@@ -1,103 +1,78 @@
 # Navigace dronu v sadu
 
 Semestrální práce z předmětu Objektově orientované programování na ČVUT FS.
-Projekt navazuje na navigační skript z bakalářské práce Ondřeje Šmída
-a rozšiřuje ho o odhad pohybu z kamery a řízení koncových manévrů podle polohy.
-Součástí je simulace průletu ovocným sadem bez připojeného dronu.
+Projekt navazuje na navigační skript z bakalářské práce Ondřeje Šmída.
+Koncové manévry doplňuje o odhad pohybu z kamery a řízení podle polohy.
 
-## Hlavní funkce
+## Co program dělá
 
-- Meandrový průlet několika řadami sadu.
-- Centrování mezi stromy pomocí bočních vzdáleností z 2D LiDARu.
-- Odhad posunu a natočení z dvojic snímků kamery mířící k zemi.
-- Převod obrazového posunu na metry pomocí kalibrace kamery a výšky nad zemí.
-- Výjezd, přesun do sousední řady, otočka o 180° a nájezd řízené zpětnou vazbou o poloze.
-- Kontrola kvality měření a nulový povel při ztrátě polohy během manévru.
-- Nastavitelný počet řad, rozteč, rychlost a boční snos v simulaci.
-- Grafické přehrání průletu a zobrazení chyby odhadu polohy.
+- Mezi stromy se centruje pomocí bočních vzdáleností z 2D LiDARu.
+- Při výjezdu, přesunu do další řady, otočce o 180° a nájezdu používá optický odhad polohy a úhlu.
+- Posun obrazových bodů převádí na metry pomocí kalibrace kamery a výšky nad zemí.
+- Do další fáze přejde po dosažení cíle v toleranci a potvrzení čerstvým měřením.
+- Při ztrátě polohy během manévru nebo překročení limitu přejde do poruchy a vrací nulový povel.
+
+Rozteč řad se zadává v nastavení. Kamera ji sama neměří. Časový limit slouží
+k přerušení neúspěšného manévru, nikoli k potvrzení ujeté vzdálenosti.
 
 ## Struktura projektu
 
 | Soubor | Obsah |
 | --- | --- |
-| `dron_launch/test_sad.py` | Hlavní řadič navigace, stavy a cíle manévrů |
+| `dron_launch/test_sad.py` | Hlavní řadič, datové třídy, stavy a cíle manévrů |
 | `dron_launch/opticky_tok.py` | Odhad lokální polohy a natočení z kamery |
 | `dron_launch/lidar.py` | Výběr bočních vzdáleností ze skenu LiDARu |
-| `dron_launch/simulace.py` | Model dronu, prostředí sadu a spuštění simulace |
-| `dron_launch/vizualizace.py` | Zobrazení trajektorie a chyby odhadu |
-| `dron_launch/ros_navigace.py` | Adaptér pro zprávy ROS 2 a diagnostický výstup |
-| `tests/test_programu.py` | Pět základních testů pomocí `assert` |
+| `dron_launch/ros_navigace.py` | Volitelný ROS 2 adaptér a diagnostický výstup |
+| `tests/test_programu.py` | Pět testovacích funkcí s příkazy `assert` |
+| `tests/pomocne.py` | Syntetické snímky a pevný model pohybu potřebný pro testy |
 
-## Použité technologie
+## Instalace a testy
 
-- Python 3.10 nebo novější
-- NumPy – práce s obrazovými a číselnými poli
-- OpenCV – sledování bodů a odhad pohybu mezi snímky
-- Matplotlib – zobrazení výsledků simulace
-- ROS 2 – volitelné rozhraní pro příjem měření; offline simulace ho nevyžaduje
-
-## Instalace
-
-V terminálu otevři složku `navigace-sadu`, která obsahuje tento README,
-a nainstaluj knihovny:
+Použij Python 3.10 nebo novější. V terminálu otevři složku `navigace-sadu`
+obsahující tento README a spusť:
 
 ```sh
 python -m pip install -r requirements.txt
-```
-
-## Spuštění simulace
-
-Průlet třemi řadami s grafickým přehráním:
-
-```sh
-python -m dron_launch.simulace --graf
-```
-
-Vlastní nastavení a ukázka výpadku kamery:
-
-```sh
-python -m dron_launch.simulace --rady 4 --rozestup 3.5 --rychlost 0.7 --snos -0.02 --graf
-python -m dron_launch.simulace --vypadek --graf
-```
-
-Bez přepínače `--graf` se výsledky vypíšou pouze do terminálu.
-
-## Spuštění testů
-
-```sh
 python -m tests.test_programu
 ```
 
-Pět testů ověřuje centrování LiDARem bez kamery, výjezd podle změřené polohy,
-optický odhad posunu a úhlu včetně kvality, průlet třemi řadami a přerušení
-při výpadku kamery. Test manévru kontroluje i zastavení při nenalezení další řady.
-Nulový povel se kontroluje zvlášť pro `vx`, `vy` a `omega`.
-Úspěšné dokončení vypíše `Všech 5 testů prošlo.`
+Potřebné knihovny jsou NumPy a OpenCV. Testy nevyžadují ROS 2 ani dron.
+Spouštěj je bez přepínače `-O`, který vypíná kontroly `assert`.
+Po úspěšném dokončení se vypíše `Všech 5 testů prošlo.`
+
+| Test | Co kontroluje |
+| --- | --- |
+| Centrování | Správný směr korekce podle LiDARu, i bez kamery |
+| Koncový manévr | Přechody podle polohy a úhlu, čekání na kameru a poruchu při chybějící další řadě |
+| Optický tok | Posun, natočení a kvalitu odhadu ze syntetických snímků |
+| Průlet třemi řadami | Dva úplné manévry a chybu odhadu při bočním snosu |
+| Výpadek kamery | Přechod do poruchy a nulové `vx`, `vy`, `omega` |
+
+Pomocný model má pevné tři koridory o délce 6 m a rozteči 3 m.
+Ukládá jen změny stavů, konečnou polohu a hodnoty kontrolované testy.
+Samostatná aplikace simulace ani grafické přehrávání nejsou součástí projektu.
 
 ## Objektový návrh
 
-- **Zapouzdření:** `NavigaceSadu` spravuje stav automatu a cíle. Vstupy přijímá metodou `krok()` a stav zpřístupňuje metodou `get_stav()`.
-- **Kompozice:** ROS uzel obsahuje řadič `NavigaceSadu` a odhad `OptickyTok`. Simulace propojuje stejné objekty s modelem dronu a sadu.
-- **Dědičnost:** `UzelNavigaceSadu` dědí od třídy `Node` z ROS 2 a inicializuje ji přes `super()`.
-- **Oddělení odpovědností:** řízení, odhad polohy, simulace a vykreslování mají vlastní třídy.
+- **Zapouzdření:** `NavigaceSadu` spravuje stav a cíle. Měření přijímá přes `krok()` a stav zpřístupňuje přes `get_stav()`. `OptickyTok` uchovává obrazovou referenci a odhad.
+- **Kompozice:** ROS uzel obsahuje vlastní řadič a optický odhad. Testy propojují stejné objekty s pomocným modelem.
+- **Dědičnost:** `UzelNavigaceSadu` dědí od `Node` z ROS 2 a inicializuje předka přes `super()`.
+- **Datové objekty:** `Poloha`, `BocniVzdalenosti` a `Povel` předávají data mezi částmi programu.
 
-## Ukázka výsledku
+Tok dat při koncovém manévru je **snímek a výška → optický odhad → Poloha → řadič → Povel**.
+Při centrování řadič používá LiDAR.
 
-![Průlet třemi řadami a chyba optického odhadu](docs/prulet.png)
+## ROS 2 a omezení ověření
 
-## Stav projektu
+ROS adaptér přijímá obraz, výšku a sken a publikuje diagnostický povel.
+Jeho instalace a spuštění jsou popsané v [technické dokumentaci](docs/fungovani.md#připojení-k-ros-2).
 
-Projekt je ověřený v offline simulaci se syntetickou kamerou a bočním snosem.
-Mezi stromy se dron centruje pouze LiDARem; optická poloha řídí koncové manévry.
-Rozteč řad se zadává parametrem. Při výpadku kamery během manévru řadič přejde
-do poruchy a vrací nulový povel.
-Stejně reaguje, pokud po nájezdu nenajde další řadu v časovém limitu.
-
-Simulace nezahrnuje úplnou dynamiku letu ani poryvy větru. Spuštění ROS 2 uzlu
-a let na skutečném dronu zůstávají k ověření. Výstup ROS adaptéru je diagnostický;
-není dokončeným řízením letového kontroléru v režimu `GUIDED_NOGPS`.
+Ověření proběhlo pouze pomocí pěti offline testů. Pomocný model nezahrnuje
+letovou dynamiku, náklon ani poryvy větru. Optický odhad může driftovat.
+ROS uzel ani skutečný let nejsou ověřené; výstup adaptéru není dokončeným
+řízením letového kontroléru v režimu `GUIDED_NOGPS`.
 
 ## Další dokumentace
 
-- [Fungování navigace, návrh tříd, parametry a připojení ROS 2](docs/fungovani.md)
-- [Souvislost s výukou OOP a vysvětlení použitých principů](docs/vyuka.md)
+- [Fungování navigace a připojení ROS 2](docs/fungovani.md)
+- [Souvislost s výukou OOP](docs/vyuka.md)

@@ -11,11 +11,11 @@ a při této kontrole nebyl dostupný. Přehled proto nepopisuje její obsah.
 | --- | --- |
 | [00 Git](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/00_git_intro_course.md) | Repozitář, historie skutečných úprav, `status`, `add`, `commit`, `log` |
 | [01 Základy Pythonu](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/01_python_basics_1.ipynb) | Čísla, podmínky, cykly, výpis stavu a výpočty chyb |
-| [02 Základy Pythonu](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/02_python_basics_2.ipynb) | Funkce, výchozí argumenty, seznam vzorků, n-tice cílů a slovník `_cile` |
+| [02 Základy Pythonu](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/02_python_basics_2.ipynb) | Funkce, výchozí argumenty, seznam přechodů, n-tice cílů a slovník `_cile` |
 | [03 Základy OOP](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/03_oop_basics.ipynb) | `class`, `__init__`, `self`, atributy, metody, konvence `_` pro vnitřní stav |
 | [04 Dědičnost a polymorfismus](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/04_inheritance_and_polymorphism.ipynb) | `UzelNavigaceSadu(Node)` a inicializace předka přes `super()`; ROS pracuje s objektem jako s uzlem |
 | [05 KOS](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/05_kos_exercise.py) | Spolupráce objektů, složení objektu z dalších objektů, výjimka při neplatném nastavení |
-| [06 Spojové seznamy](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/06_linked_lists.ipynb) | Práce s objekty a grafy Matplotlib; vlastní spojový seznam navigace nepotřebuje |
+| [06 Spojové seznamy](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/06_linked_lists.ipynb) | Práce s objekty; vlastní spojový seznam navigace nepotřebuje |
 | [07 Stromy](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/07_trees.ipynb) | Strom není pro tento řadič potřebný; cíle jsou přímo dostupné podle stavu |
 | [08 Řazení](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/blob/master/resources/labs/08_sorting.ipynb) | Záznam vzniká v časovém pořadí, vlastní třídicí algoritmus nemá v tomto programu účel |
 
@@ -59,7 +59,7 @@ může zahrnovat i další probíranou látku.
   `self._stav` patří danému objektu. `self` umožňuje metodám
   pracovat s jeho daty. Každá datová třída má zde ručně napsaný
   konstruktor, například `Poloha.__init__(self, x, y, yaw, cas)`.
-- **List a float.** `vzorky = []` vytvoří seznam pro více položek
+- **List a float.** `stavy = []` vytvoří seznam pro více položek
   přidávaných metodou `append`. `snos = 0.03` je jedno
   desetinné číslo typu `float`. Python nemá samostatný běžný typ
   nazvaný `double`. Jeho `float` používá obvykle dvojitou přesnost.

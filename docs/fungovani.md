@@ -11,12 +11,12 @@ Příkazy v tomto dokumentu se spouštějí z kořene repozitáře.
 | Průlet mezi stromy | Boční korekce podle LiDARu | Stejný princip zapouzdřený v `NavigaceSadu`, funguje bez kamery |
 | Koncové manévry | Rychlostní povel po dobu 3 sekund | Regulace vůči odhadnuté poloze a úhlu |
 | Poloha a natočení | Bez obrazové zpětné vazby | Optický tok, kalibrace kamery a výška nad zemí |
-| Členění | ROS uzel a navigace ve společném skriptu | Samostatný řadič, odhad, ROS adaptér, simulace a vizualizace |
+| Členění | ROS uzel a navigace ve společném skriptu | Samostatný řadič, odhad, ROS adaptér a pomocná data pro testy |
 | Ověření | Výpis vypočtených povelů | Automatické testy a opakovaný meandr se syntetickou kamerou |
 
 Princip centrování a pořadí manévrů vycházejí z bakalářské práce.
 Nová implementace doplňuje obrazovou zpětnou vazbu a lokální cíle,
-kontrolu měření, testovatelný návrh tříd a samostatnou demonstraci.
+kontrolu měření, testovatelný návrh tříd a pět testů s příkazy `assert`.
 Sledování bodů Lucasovou–Kanadeovou metodou a robustní odhad transformace
 provádí OpenCV. Vlastní kód zajišťuje volání algoritmů, kontrolu kvality,
 metrický převod, skládání polohy a její využití v regulátoru.
@@ -26,8 +26,7 @@ metrický převod, skládání polohy a její využití v regulátoru.
 - `dron_launch/test_sad.py` obsahuje třídu `NavigaceSadu`. Vstupem jsou boční vzdálenosti a lokální poloha. Výstupem je požadavek na rychlost v osách dronu.
 - `dron_launch/opticky_tok.py` obsahuje třídu `OptickyTok`. Z dvojic snímků odhaduje polohu a natočení pro navigaci.
 - `dron_launch/ros_navigace.py` propojuje navigaci s obrazem, výškoměrem a LiDARem v ROS 2. Převod skenu je v `lidar.py`.
-- `dron_launch/simulace.py` spouští meandr bez dronu na syntetických snímcích.
-- `dron_launch/vizualizace.py` přehrává záznam a ukládá graf.
+- `tests/pomocne.py` vytváří syntetické snímky a pevný scénář průletu pro testy.
 - `tests/test_programu.py` obsahuje pět základních testů.
 
 LiDAR řídí centrování mezi stromy a potvrzuje konec řádku. Ve stavu `CENTERING` řadič používá pouze boční vzdálenosti z LiDARu. Po potvrzení konce řádku čeká s nulovým povelem na čerstvou polohu z kamery. Od místa výjezdu odvodí cíle pro výjezd, boční přesun, otočku a nájezd. Při těchto manévrech vyhodnocuje chybu x, y a yaw z optického toku. Do další fáze lze přejít po potvrzení cíle čerstvými měřeními. Po nájezdu se vrací k centrování LiDARem. Čas slouží k potvrzení detekce a jako limit pro přerušení manévru.
@@ -48,86 +47,51 @@ classDiagram
     NavigaceSadu ..> Povel
     Sad ..> BocniVzdalenosti
     ModelDronu ..> Povel
-    Vysledek *-- Vzorek
-    VizualizaceSadu --> Vysledek
-    VizualizaceSadu --> Sad
 ```
 
 Plná šipka s trojúhelníkem znamená dědičnost. Kosočtverec označuje
 objekty spravované uvnitř jiné instance. Přerušované šipky ukazují
 datové typy používané v rozhraní.
 
-V simulaci funkce `simuluj` vytvoří `Sad`, `ModelDronu`,
+V testovacím modelu funkce `simuluj` vytvoří `Sad`, `ModelDronu`,
 `OptickyTok` a `NavigaceSadu`. Model vytvoří snímek a objekt sadu
 vypočítá vzdálenosti paprsků od vegetace. Odhad vrátí `Poloha`.
-Řadič vrátí `Povel`, podle kterého model změní svou polohu. Každý
-krok se uloží jako `Vzorek` do objektu `Vysledek`.
-`VizualizaceSadu` potom tento záznam přehraje nebo uloží do obrázku.
+Řadič vrátí `Povel`, podle kterého model změní svou polohu. Průběžný
+výsledek se vyhodnotí vůči skutečné poloze modelu. Objekt `Vysledek`
+uchová jen změny stavů, konečnou polohu, největší chyby a poslední povel.
 
 - **Zapouzdření.** `NavigaceSadu` spravuje stav automatu, cíle a časové pojistky. Měření přijímá přes `krok` a stav zveřejňuje metodou `get_stav()`. `OptickyTok` spravuje referenční snímek, kvalitu a integrovanou polohu. Třídy `Poloha`, `BocniVzdalenosti`, `Povel` a `Nastaveni` nesou data mezi objekty. Yaw je spojitý v radiánech, takže 179° → 181° představuje změnu o 2°.
 - **Kompozice.** `UzelNavigaceSadu` obsahuje vlastní instance `OptickyTok` a `NavigaceSadu`. Výsledný odhad předá řadiči jako `Poloha`. Stejnou dvojici používá offline simulace s objektem `ModelDronu`, který vytváří měření a reaguje na povely.
 - **Dědičnost.** `UzelNavigaceSadu` dědí od `rclpy.node.Node`. Přes `super().__init__()` inicializuje uzel a zděděnými metodami registruje parametry, odběry, publikování a časovač.
-- **Oddělení odpovědností.** `Sad` počítá průsečíky paprsků s vegetací. `ModelDronu` simuluje pohyb a obraz kamery. `VizualizaceSadu` zobrazuje hotový záznam. Řadič tak funguje stejně při testech, v simulaci i v ROS adaptéru.
+- **Oddělení odpovědností.** `Sad` počítá průsečíky paprsků s vegetací. `ModelDronu` simuluje pohyb a obraz kamery. Řadič tak funguje stejně při testech, v simulaci i v ROS adaptéru.
 
 Konstrukce instancí, metody a dědičnost odpovídají tématům cvičení. [Cvičení OOP na ČVUT](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/tree/master/resources/labs)
 
-## Spuštění ukázky
-
-Z kořene repozitáře spusť v terminálu následující příkazy. Nejprve se
-vypočítá záznam průletu třemi řadami, potom se otevře jeho grafické přehrání.
-
-```sh
-python -m pip install -r requirements.txt
-python -m dron_launch.simulace --graf
-```
-
-Okno ukazuje pásy vegetace se stromy, skutečnou a opticky odhadnutou
-trajektorii, směr dronu, stav automatu a chybu odhadu v čase. Přehrání
-vypočteného záznamu umožňuje ukázku bez závislosti na rychlosti zpracování
-snímků. Bez přepínače `--graf` se výsledek vypíše v terminálu.
-
-```sh
-python -m dron_launch.simulace --rady 4 --rozestup 3.5 --rychlost 0.7 --snos -0.02 --graf
-python -m dron_launch.simulace --vypadek --graf
-python -m dron_launch.simulace --obrazek docs/prulet.png
-```
-
-| Parametr | Výchozí hodnota | Význam |
-| --- | --- | --- |
-| `--rady` | 3 | Počet projížděných koridorů mezi pásy vegetace, alespoň 2 |
-| `--delka` | 6 | Délka pásů vegetace v metrech |
-| `--rozestup` | 3 | Vzdálenost sousedních pásů v metrech |
-| `--rychlost` | 1 | Maximální požadovaná rychlost v m/s |
-| `--snos` | 0.03 | Konstantní porucha rychlosti ve směru y mapy v m/s |
-
-První řadu dron začíná uprostřed. Další projíždí po celé délce střídavě
-oběma směry. Simulace skončí po průletu poslední zadané řady a vrátí
-nulový povel. Tuto podmínku vyhodnocuje simulátor podle známé mapy.
-Samotný navigační řadič počet řad ani mapu sadu nezná.
-
 ## Spuštění testů
-
-V kořeni projektu spusť s Pythonem 3.10 nebo novějším:
 
 ```sh
 python -m pip install -r requirements.txt
 python -m tests.test_programu
-python -m dron_launch.simulace
-python -m dron_launch.simulace --vypadek
 ```
 
-První simulace projede tři koridory včetně dvou otoček. Druhá simulace zatemní kameru při bočním přesunu a ověří poruchu s nulovým výstupem. Obraz i pohyb jsou syntetické. Chyba odhadu ve výpisu je rozdíl proti skutečné poloze modelu v tomto scénáři.
+Soubor `tests/test_programu.py` obsahuje přesně pět funkcí s `assert`.
+Ověřují centrování bez kamery, koncový manévr podle změřené polohy,
+optický odhad, průlet třemi koridory a výpadek kamery. Nulový povel
+se kontroluje zvlášť pro `vx`, `vy` a `omega`. Testy spouštěj bez `-O`.
 
-Pět základních testů ověřuje centrování LiDARem bez kamery, výjezd podle
-změřené vzdálenosti, optický odhad posunu a úhlu, průlet třemi řadami
-a přerušení manévru při výpadku kamery. Mezní vstupy a další kombinace
-parametrů nejsou touto zjednodušenou sadou plně pokryté.
+Soubor `tests/pomocne.py` připravuje data pro tyto kontroly. Model má pevné
+tři koridory o délce 6 m a rozteči 3 m, rychlost do 1 m/s a snos 0,03 m/s.
+Funkce `simuluj()` vrátí údaje pro kontrolu průletu, `simuluj(vypadek=True)`
+zatemní obraz při bočním přesunu. Nejde o samostatnou spouštěcí aplikaci.
 
-Model vegetace tvoří souvislé úsečky, na kterých se měří průsečíky
-bočních paprsků. Stromy v grafu ilustrují jejich polohu. Kamera vidí
-statickou texturu roviny opakovanou na hranicích podkladového obrazu.
-Model pohybu provádí rychlostní povel okamžitě s přidaným konstantním
-snosem. Nezahrnuje dynamiku motorů, setrvačnost, náklon ani poryvy větru.
+První koridor model začíná uprostřed, další projíždí po celé délce.
+Konec třetího koridoru pozná testovací model ze známé mapy; samotný řadič
+počet řad ani mapu nezná. Stavové přechody stále závisejí na optickém odhadu.
+
+Model vegetace tvoří souvislé úsečky. Kamera vidí statickou rovinnou texturu.
+Rychlostní povel se provede okamžitě s přidaným konstantním snosem.
+Model nezahrnuje dynamiku motorů, setrvačnost, náklon ani poryvy větru.
+Testy tedy neprokazují přesnost nebo bezpečnost skutečného letu.
 
 Po dokončení nájezdu se další detekce konce povolí až po opětovném
 zachycení vegetace LiDARem. To zabraňuje spuštění další otočky ještě

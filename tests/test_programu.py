@@ -1,9 +1,9 @@
-# Pět základních testů navigace, optického odhadu a simulace.
+# Pět základních testů navigace, optického odhadu a reakce na poruchu.
 
 import math
 
 from dron_launch.opticky_tok import OptickyTok
-from dron_launch.simulace import ModelDronu, simuluj
+from tests.pomocne import ModelDronu, simuluj
 from dron_launch.test_sad import (
     BocniVzdalenosti, Nastaveni, NavigaceSadu, Poloha, Povel, Stav,
 )
@@ -109,7 +109,7 @@ def test_prulet_tremi_radami():
 
     # Druhý výjezd nastane po průletu celé prostřední řady.
     assert vysledek.prechody[6][1].x < -3.0
-    konec = vysledek.vzorky[-1].skutecna
+    konec = vysledek.konec
     assert konec.x >= 3.0
     assert abs(konec.y + 6.0) <= 0.25
     assert vysledek.chyba_polohy_m < 0.4
