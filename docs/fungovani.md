@@ -73,6 +73,12 @@ python -m pip install -r requirements.txt
 python -m dron_launch.basic_tests
 ```
 
+Pro výpis povelů při testovacím průletu a výpadku kamery přidej `--vypis`:
+
+```sh
+python -m dron_launch.basic_tests --vypis
+```
+
 Soubor `dron_launch/basic_tests.py` obsahuje přesně pět funkcí s `assert`.
 Ověřují centrování bez kamery, koncový manévr podle změřené polohy,
 optický odhad, průlet třemi koridory a výpadek kamery. Nulový povel
@@ -139,3 +145,17 @@ assert povel.vx == 0
 assert povel.vy == 0
 assert povel.omega == 0
 ```
+
+## Výpis povelů
+
+Výpis `MODEL` ukazuje povely v offline testu, přibližně po sekundě modelového
+času a při změně stavu. Není to komunikace s ROS ani skutečným dronem.
+Závěr průletu vypíše `DOKONCENO` a nulové rychlosti, výpadek kamery stav `PORUCHA`.
+
+Spuštěný ROS uzel vypisuje `ROS diagnostika` po publikování zprávy,
+přibližně jednou za sekundu a při změně stavu. Zprávy se dále publikují
+každých 0,05 s; omezený je pouze výpis v terminálu.
+`vx` je rychlost dopředu, `vy` doleva v m/s a `omega` rychlost otáčení v rad/s.
+Topic je `/navigace_sadu/diagnosticky_povel`. Adaptér neposílá příkazy
+letovému kontroléru. K tomu by byla nutná další integrace s platnou lokální
+navigací a vhodným režimem FC; samotný výpis nepotvrzuje přijetí ani provedení povelu.

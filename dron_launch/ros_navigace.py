@@ -46,6 +46,7 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         self._poloha = None
         self._lidar = None
         self._stav = None
+        self._kroky_od_vypisu = 20  # Výpis přibližně jednou za sekundu.
         self._ramec = self.declare_parameter("ramec_dronu", "base_link").value
         natoceni = self.declare_parameter("natoceni_lidaru_deg", 0.0).value
         self._natoceni_lidaru = math.radians(natoceni)
@@ -98,6 +99,7 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         ted = self.get_clock().now()
         povel = self._navigace.krok(ted.nanoseconds * 1e-9, self._lidar, self._poloha)
         stav = self._navigace.get_stav()
+        zmena_stavu = stav != self._stav
         if stav != self._stav:
             duvod = self._navigace.get_duvod_poruchy()
             self.get_logger().info(f"{stav}: {duvod}" if duvod else stav)
@@ -111,6 +113,13 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         zprava.twist.angular.z = povel.omega
         self._povel_pub.publish(zprava)
         self._stav_pub.publish(String(data=stav))
+        self._kroky_od_vypisu += 1
+        if zmena_stavu or self._kroky_od_vypisu >= 20:
+            self.get_logger().info(
+                f"ROS diagnostika | {stav} | vx={povel.vx:+.2f} m/s | "
+                f"vy={povel.vy:+.2f} m/s | omega={povel.omega:+.2f} rad/s"
+            )
+            self._kroky_od_vypisu = 0
 
 
 def main():

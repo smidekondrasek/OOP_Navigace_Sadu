@@ -35,6 +35,12 @@ python -m pip install -r requirements.txt
 python -m dron_launch.basic_tests
 ```
 
+Pro výpis povelů při testovacím průletu a výpadku kamery přidej `--vypis`:
+
+```sh
+python -m dron_launch.basic_tests --vypis
+```
+
 Potřebné knihovny jsou NumPy a OpenCV. Testy nevyžadují ROS 2 ani dron.
 Spouštěj je bez přepínače `-O`, který vypíná kontroly `assert`.
 Po úspěšném dokončení se vypíše `Všech 5 testů prošlo.`
@@ -75,3 +81,17 @@ ROS uzel ani skutečný let nejsou ověřené; výstup adaptéru není dokončen
 
 - [Fungování navigace a připojení ROS 2](docs/fungovani.md)
 - [Souvislost s výukou OOP](docs/vyuka.md)
+
+## Výpis povelů
+
+Výpis `MODEL` ukazuje povely v offline testu, přibližně po sekundě modelového
+času a při změně stavu. Není to komunikace s ROS ani skutečným dronem.
+Závěr průletu vypíše `DOKONCENO` a nulové rychlosti, výpadek kamery stav `PORUCHA`.
+
+Spuštěný ROS uzel vypisuje `ROS diagnostika` po publikování zprávy,
+přibližně jednou za sekundu a při změně stavu. Zprávy se dále publikují
+každých 0,05 s; omezený je pouze výpis v terminálu.
+`vx` je rychlost dopředu, `vy` doleva v m/s a `omega` rychlost otáčení v rad/s.
+Topic je `/navigace_sadu/diagnosticky_povel`. Adaptér neposílá příkazy
+letovému kontroléru. K tomu by byla nutná další integrace s platnou lokální
+navigací a vhodným režimem FC; samotný výpis nepotvrzuje přijetí ani provedení povelu.

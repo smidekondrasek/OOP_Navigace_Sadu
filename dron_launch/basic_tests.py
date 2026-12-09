@@ -4,6 +4,7 @@
 # Pevný scénář ověřuje dva přesuny mezi třemi řadami a výpadek kamery.
 
 import math
+import sys
 
 import cv2
 import numpy as np
@@ -101,8 +102,8 @@ def test_opticky_odhad_posunu_a_natoceni():
     assert abs(poloha.yaw - 0.04) <= math.radians(0.5)
 
 
-def test_prulet_tremi_radami():
-    vysledek = simuluj()
+def test_prulet_tremi_radami(vypis=False):
+    vysledek = simuluj(vypis=vypis)
     stavy = []
     for stav, poloha in vysledek.prechody:
         stavy.append(stav)
@@ -126,8 +127,8 @@ def test_prulet_tremi_radami():
     assert vysledek.posledni_povel.omega == 0
 
 
-def test_vypadek_kamery_pri_manevru():
-    vysledek = simuluj(vypadek=True)
+def test_vypadek_kamery_pri_manevru(vypis=False):
+    vysledek = simuluj(vypadek=True, vypis=vypis)
     assert vysledek.prechody[-2][0] == Stav.SHIFT_SIDE
     assert vysledek.prechody[-1][0] == Stav.PORUCHA
     assert not vysledek.dokonceno
@@ -212,7 +213,7 @@ class Vysledek:
         self.dokonceno = dokonceno
 
 
-def simuluj(vypadek=False):
+def simuluj(vypadek=False, vypis=False):
     # Pevný testovací sad: tři koridory, délka 6 m, rozteč 3 m.
     sad = Sad()
     dron = ModelDronu()
@@ -234,6 +235,10 @@ def simuluj(vypadek=False):
             max_poloha = max(max_poloha, math.hypot(poloha.x - skutecna.x, poloha.y - skutecna.y))
             max_yaw = max(max_yaw, abs(math.degrees(poloha.yaw - skutecna.yaw)))
         povel = nav.krok(cas, sad.lidar(skutecna), poloha)
+        # Offline výpis ukazuje požadavek řadiče, žádná zpráva se do ROS neposílá.
+        if vypis and (krok % 10 == 0 or nav.get_stav() != prechody[-1][0]):
+            print(f"MODEL {cas:5.1f} s | {nav.get_stav()} | vx={povel.vx:+.2f} m/s | "
+                  f"vy={povel.vy:+.2f} m/s | omega={povel.omega:+.2f} rad/s")
         if nav.get_stav() != prechody[-1][0]:
             prechody.append((nav.get_stav(), skutecna))
             if nav.get_stav() == Stav.CENTERING:
@@ -245,6 +250,9 @@ def simuluj(vypadek=False):
                 and smer * skutecna.x >= 3.0):
             dokonceno = True
             povel = Povel()
+            if vypis:
+                print(f"MODEL {cas:5.1f} s | DOKONCENO | vx=+0.00 m/s | "
+                      "vy=+0.00 m/s | omega=+0.00 rad/s")
             break
         dron.posun(povel, 0.1)
     duvod = nav.get_duvod_poruchy()
@@ -259,6 +267,6 @@ if __name__ == "__main__":
     test_centrovani_podle_lidaru_bez_kamery()
     test_manevr_podle_polohy_a_chybejici_radek()
     test_opticky_odhad_posunu_a_natoceni()
-    test_prulet_tremi_radami()
-    test_vypadek_kamery_pri_manevru()
+    test_prulet_tremi_radami(vypis="--vypis" in sys.argv)
+    test_vypadek_kamery_pri_manevru(vypis="--vypis" in sys.argv)
     print("Všech 5 testů prošlo.")
