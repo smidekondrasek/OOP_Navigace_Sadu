@@ -25,13 +25,17 @@ class KalibraceKamery:
         self.fy = fy
         self.cx = cx
         self.cy = cy
-        if not all(math.isfinite(v) for v in (self.fx, self.fy, self.cx, self.cy)):
-            raise ValueError("Kalibrace musí být konečná.")
+        for hodnota in (self.fx, self.fy, self.cx, self.cy):
+            if not math.isfinite(hodnota):
+                raise ValueError("Kalibrace musí být konečná.")
         if self.fx <= 0 or self.fy <= 0:
             raise ValueError("Ohniskové vzdálenosti musejí být kladné.")
 
     def body_na_zemi(self, pixely, vyska):  # Kalibrace a výška převádějí pixely na metry.
-        return (pixely - (self.cx, self.cy)) * (vyska / self.fx, vyska / self.fy)
+        hlavni_bod = (self.cx, self.cy)
+        metry_na_pixel = (vyska / self.fx, vyska / self.fy)
+        body_od_stredu = pixely - hlavni_bod
+        return body_od_stredu * metry_na_pixel
 
 
 class KvalitaToku:
@@ -84,20 +88,30 @@ class OptickyTok:
         if predchozi is not None and self._chyba is not None:
             return None
 
+        # 1. Ověření vstupů a návaznosti snímků.
         self._kvalita = None
-        if (
-            obraz.ndim != 2 or obraz.dtype != np.uint8 or min(obraz.shape) < 32
-            or not math.isfinite(vyska) or vyska <= 0 or not math.isfinite(cas)
-        ):
+        platny_obraz = (
+            obraz.ndim == 2 and obraz.dtype == np.uint8
+            and min(obraz.shape) >= 32
+        )
+        if not platny_obraz:
             return self._odmitni("Neplatný snímek, výška nebo čas.")
-        if predchozi is not None and (
-            obraz.shape != predchozi.obraz.shape
-            or not 0 < cas - predchozi.cas <= self._max_interval_s
-        ):
-            return self._odmitni("Nespojitá sekvence snímků.")
+        if not math.isfinite(vyska) or vyska <= 0:
+            return self._odmitni("Neplatný snímek, výška nebo čas.")
+        if not math.isfinite(cas):
+            return self._odmitni("Neplatný snímek, výška nebo čas.")
+        if predchozi is not None:
+            if obraz.shape != predchozi.obraz.shape:
+                return self._odmitni("Nespojitá sekvence snímků.")
+            interval = cas - predchozi.cas
+            if not 0 < interval <= self._max_interval_s:
+                return self._odmitni("Nespojitá sekvence snímků.")
 
+        # 2. Nalezení bodů a jejich sledování mezi snímky.
         obraz = obraz.copy()
-        body = cv2.goodFeaturesToTrack(obraz, maxCorners=200, qualityLevel=0.015, minDistance=8)
+        body = cv2.goodFeaturesToTrack(
+            obraz, maxCorners=200, qualityLevel=0.015, minDistance=8,
+        )
         if body is None or len(body) < self._MIN_BODU:
             return self._odmitni("Příliš málo bodů v obraze.")
         aktualni = _Snimek(obraz, body, vyska, cas)
@@ -111,50 +125,82 @@ class OptickyTok:
         if len(puvodni) < self._MIN_BODU:
             return self._odmitni("Příliš málo spolehlivě sledovaných bodů.")
 
-        puvodni_m = self._kalibrace.body_na_zemi(puvodni, predchozi.vyska)
+        # 3. Odhad společného pohybu bodů a kontrola jeho kvality.
+        transformace = self._odhadni_transformaci(
+            puvodni, nove, predchozi.vyska, vyska, obraz.shape,
+        )
+        if transformace is None:
+            return None
+
+        # 4. Převod pohybu obrazu na novou polohu dronu.
+        self._poloha = self._vypocitej_polohu(transformace, cas)
+        self._predchozi = aktualni
+        return self._poloha
+
+    def _odhadni_transformaci(self, puvodni, nove, stara_vyska, vyska, tvar):
+        # Vrátí transformaci, nebo uloží důvod odmítnutí a vrátí None.
+        puvodni_m = self._kalibrace.body_na_zemi(puvodni, stara_vyska)
         nove_m = self._kalibrace.body_na_zemi(nove, vyska)
-        prah_m = self._CHYBA_PX * vyska / max(self._kalibrace.fx, self._kalibrace.fy)
+        vetsi_ohnisko = max(self._kalibrace.fx, self._kalibrace.fy)
+        prah_m = self._CHYBA_PX * vyska / vetsi_ohnisko
         transformace, maska = cv2.estimateAffinePartial2D(
             puvodni_m, nove_m, method=cv2.RANSAC, ransacReprojThreshold=prah_m,
         )
-        if transformace is None or maska is None or not np.isfinite(transformace).all():
+        if transformace is None or maska is None:
+            return self._odmitni("Pohyb mezi snímky se nepodařilo odhadnout.")
+        if not np.isfinite(transformace).all():
             return self._odmitni("Pohyb mezi snímky se nepodařilo odhadnout.")
 
         souhlasne = maska.ravel().astype(bool)
         pocet = int(souhlasne.sum())
-        if pocet < self._MIN_BODU or pocet / len(puvodni) < self._MIN_PODIL:
+        if pocet < self._MIN_BODU:
             return self._odmitni("Příliš málo bodů souhlasí s odhadem pohybu.")
-        vyska_px, sirka_px = obraz.shape
-        if np.any(np.ptp(puvodni[souhlasne], axis=0) < 0.25 * np.array([sirka_px, vyska_px])):
+        podil = pocet / len(puvodni)
+        if podil < self._MIN_PODIL:
+            return self._odmitni("Příliš málo bodů souhlasí s odhadem pohybu.")
+        vyska_px, sirka_px = tvar
+        rozpeti_bodu = np.ptp(puvodni[souhlasne], axis=0)
+        minimalni_rozpeti = 0.25 * np.array([sirka_px, vyska_px])
+        if np.any(rozpeti_bodu < minimalni_rozpeti):
             return self._odmitni("Sledované body pokrývají příliš malou část obrazu.")
 
         linearni = transformace[:, :2]
         posun = transformace[:, 2]
-        meritko = math.hypot(*linearni[:, 0])
-        zbytky_m = puvodni_m[souhlasne] @ linearni.T + posun - nove_m[souhlasne]
-        zbytky_px = zbytky_m * np.array([self._kalibrace.fx, self._kalibrace.fy]) / vyska
-        rmse_px = float(np.sqrt(np.mean(np.sum(zbytky_px ** 2, axis=1))))
+        meritko = math.hypot(linearni[0, 0], linearni[1, 0])
+        predpovezene_body = puvodni_m[souhlasne] @ linearni.T + posun
+        zbytky_m = predpovezene_body - nove_m[souhlasne]
+        ohniska = np.array([self._kalibrace.fx, self._kalibrace.fy])
+        zbytky_px = zbytky_m * ohniska / vyska
+        chyby_ctverec = zbytky_px ** 2
+        soucet_chyb = np.sum(chyby_ctverec, axis=1)
+        prumer_chyb = np.mean(soucet_chyb)
+        rmse_px = float(np.sqrt(prumer_chyb))
         self._kvalita = KvalitaToku(len(puvodni), pocet, rmse_px, meritko)
-        if abs(meritko - 1) > self._ODCHYLKA_MERITKA or rmse_px > self._CHYBA_PX:
-            return self._odmitni("Pohyb neodpovídá rovině země nebo změřené výšce.")
+        odchylka_meritka = abs(meritko - 1)
+        if odchylka_meritka > self._ODCHYLKA_MERITKA or rmse_px > self._CHYBA_PX:
+            return self._odmitni(
+                "Pohyb neodpovídá rovině země nebo změřené výšce."
+            )
+        return transformace
 
+    def _vypocitej_polohu(self, transformace, cas):
         # Transformace popisuje pohyb země v obraze. Inverzí získáme
         # posun kamery ve starých osách obrazu. Osy dronu jsou (-v, -u).
+        linearni = transformace[:, :2]
+        posun = transformace[:, 2]
         posun_kamery = np.linalg.solve(linearni, -posun)
         du = float(posun_kamery[0])
         dv = float(posun_kamery[1])
-        dx, dy = -dv, -du
+        dx = -dv
+        dy = -du
         dyaw = math.atan2(linearni[1, 0], linearni[0, 0])
         poloha = self._poloha
-        c, s = math.cos(poloha.yaw), math.sin(poloha.yaw)
-        self._poloha = Poloha(
-            poloha.x + c * dx - s * dy,
-            poloha.y + s * dx + c * dy,
-            poloha.yaw + dyaw,
-            cas,
-        )
-        self._predchozi = aktualni
-        return self._poloha
+        c = math.cos(poloha.yaw)
+        s = math.sin(poloha.yaw)
+        x = poloha.x + c * dx - s * dy
+        y = poloha.y + s * dx + c * dy
+        yaw = poloha.yaw + dyaw
+        return Poloha(x, y, yaw, cas)
 
     def _odmitni(self, duvod):
         self._chyba = duvod
@@ -168,7 +214,9 @@ class OptickyTok:
         if nove is None or stav is None:
             prazdne = np.empty((0, 2))
             return prazdne, prazdne
-        platne = stav.ravel().astype(bool) & np.isfinite(nove).all(axis=(1, 2))
+        uspesne = stav.ravel().astype(bool)
+        konecne = np.isfinite(nove).all(axis=(1, 2))
+        platne = uspesne & konecne
         puvodni = predchozi.body[platne]
         nove = nove[platne]
         if not len(nove):
@@ -180,6 +228,9 @@ class OptickyTok:
         )
         if zpet is None or stav_zpet is None:
             return puvodni[:0].reshape(-1, 2), nove[:0].reshape(-1, 2)
-        chyba = np.linalg.norm((zpet - puvodni).reshape(-1, 2), axis=1)
-        platne = stav_zpet.ravel().astype(bool) & (chyba <= 1.0)
+        rozdily = (zpet - puvodni).reshape(-1, 2)
+        chyba = np.linalg.norm(rozdily, axis=1)
+        uspesne = stav_zpet.ravel().astype(bool)
+        mala_chyba = chyba <= 1.0
+        platne = uspesne & mala_chyba
         return puvodni[platne, 0], nove[platne, 0]

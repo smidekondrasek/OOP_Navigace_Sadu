@@ -14,13 +14,19 @@ def bocni_vzdalenosti(
     # neplatný paprsek vrací NaN. Bezodrazový paprsek vrací známý dosah.
     #
     def vzdalenost(smer):
-        if not len(rozsahy) or not all(math.isfinite(v) for v in (
-            uhel_min, krok_uhlu, dosah_min, dosah_max, natoceni,
-        )) or krok_uhlu == 0 or not 0 <= dosah_min < dosah_max:
+        if len(rozsahy) == 0:
+            return math.nan
+        for hodnota in (uhel_min, krok_uhlu, dosah_min, dosah_max, natoceni):
+            if not math.isfinite(hodnota):
+                return math.nan
+        if krok_uhlu == 0:
+            return math.nan
+        if not 0 <= dosah_min < dosah_max:
             return math.nan
         # Vybereme ekvivalent úhlu nejblíže středu skutečného skenu.
         stred = uhel_min + (len(rozsahy) - 1) * krok_uhlu / 2
-        uhel = stred + math.remainder(smer - natoceni - stred, math.tau)
+        rozdil_uhlu = smer - natoceni - stred
+        uhel = stred + math.remainder(rozdil_uhlu, math.tau)
         index = round((uhel - uhel_min) / krok_uhlu)
         if not 0 <= index < len(rozsahy):
             return math.nan
@@ -31,4 +37,6 @@ def bocni_vzdalenosti(
             return hodnota
         return math.nan
 
-    return BocniVzdalenosti(vzdalenost(math.pi / 2), vzdalenost(-math.pi / 2), cas)
+    vlevo = vzdalenost(math.pi / 2)
+    vpravo = vzdalenost(-math.pi / 2)
+    return BocniVzdalenosti(vlevo, vpravo, cas)
