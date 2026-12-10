@@ -1,18 +1,16 @@
 # Navigace dronu v sadu
 
-Semestrální práce z OOP na ČVUT FS. Projekt navazuje na bakalářskou práci
-Ondřeje Šmída a upravuje řízení koncových manévrů podle zpětné vazby o poloze.
+Semestrální práce z OOP na ČVUT FS. Projekt navazuje na bakalářskou práci a upravuje řízení koncových manévrů podle zpětné vazby o poloze.
 
 ## Funkce programu
 
 - Centrování mezi stromy podle bočních vzdáleností z 2D LiDARu.
-- Odhad pohybu z kamery mířící k zemi s využitím kalibrace a výšky nad zemí.
+- Odhad pohybu z kamery mířící k zemi.
 - Výjezd, boční přesun, otočka o 180° a nájezd podle cílové polohy a směru.
-- Kontrola čerstvosti měření a nulový povel při poruše.
-- ROS 2 rozhraní a volitelný rychlostní výstup pro ArduCopter v GUIDED přes MAVROS.
+- Kontrola navigace a nulový povel při poruše.
+- ROS 2 rozhraní a volitelný rychlostní výstup pro ArduCopter v režimu GUIDED přes MAVROS.
 
-Výjezd je ve výchozím nastavení 3 m, přesun do další řady 3 m a nájezd 3 m.
-Rozteč se zadává v nastavení. Časový limit znamená poruchu, nikoli dosažení cíle.
+Výjezd je ve výchozím nastavení 3 m, přesun do další řady 3 m a nájezd 3 m. Časový limit znamená poruchu, nikoli dosažení cíle.
 
 ## Struktura projektu
 
@@ -26,43 +24,55 @@ Rozteč se zadává v nastavení. Časový limit znamená poruchu, nikoli dosaž
 
 ## Technologie a instalace
 
-Python 3.10 nebo novější, NumPy a OpenCV; ROS 2 a MAVROS pro připojení k FC.
-Z kořene projektu nainstaluj knihovny: `python -m pip install -r requirements.txt`.
-Testy řadiče používají jen standardní Python a nevyžadují kameru ani ROS.
+Pro základní testy stačí Python 3.10 nebo novější. Zpracování obrazu používá
+NumPy a OpenCV. ROS 2 a MAVROS jsou potřeba pouze pro propojení se senzory
+a letovým kontrolérem.
+
+Knihovny pro zpracování obrazu nainstaluj z kořene projektu:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Pro spuštění základních testů tyto knihovny ani ROS instalovat nemusíš.
 
 ## Spuštění testů
 
-V připraveném prostředí na tomto počítači spusť z kořene projektu:
+Z kořene projektu spusť:
 
 ```powershell
-.\.venv\Scripts\python.exe -m dron_launch.basic_tests
+python -m dron_launch.basic_tests
 ```
 
-S běžně dostupným Pythonem stačí `python -m dron_launch.basic_tests`.
-Výsledek: `Všechny 4 testy prošly.` Nepoužívej `-O`, které vypíná `assert`.
+| Test | Co ověřuje |
+| --- | --- |
+| Centrování | Správný směr boční korekce podle LiDARu. |
+| Výjezd | Přechod až po potvrzení 3 m, nikoli po uplynutí času. |
+| Koncový manévr | Pořadí přesunu, otočky o 180° a nájezdu. |
+| Výpadek kamery | Trvalou poruchu a nulové požadované rychlosti. |
+
+Výsledek: Všechny 4 testy prošly.
 Testy připravují vstupy, volají `krok()` a kontrolují centrování, výjezd,
 pořadí koncových manévrů a poruchu při výpadku polohy z kamery.
-Model letu, test obrazového odhadu a simulovaný průlet již součástí testů nejsou.
+
+
 
 ## Objektový návrh
 
 `NavigaceSadu` zapouzdřuje stav a cíle. `Poloha`, `BocniVzdalenosti` a `Povel`
 předávají data. ROS uzel obsahuje vlastní navigaci a odhad: jde o kompozici.
 `UzelNavigaceSadu(Node)` používá dědičnost a inicializaci předka přes `super()`.
-**Polymorfismus:** `DiagnostickyVystup` a `GuidedVystup` dědí od `VystupPovelu`.
+`DiagnostickyVystup` a `GuidedVystup` dědí od `VystupPovelu`.
 Oba přepisují `vytvor_zpravu(povel)`: první vytvoří `TwistStamped`, druhý
 `PositionTarget`. Společná `odesli()` zavolá správnou implementaci podle objektu.
 Stejný povel tedy přes společné rozhraní získá podobu potřebnou pro daný výstup.
 Třídy jsou ve stejném modulu `ros_navigace.py`; rozhodování o povolení GUIDED
-zůstává v uzlu. Callbacky jsou obsluha událostí, nikoli automaticky přepsané metody.
+zůstává v uzlu.
 
 ## Stav projektu
 
 Čtyři testy ověřují řadič na připravených polohách a vzdálenostech.
 Optický tok zůstává v programu, ale bez reálné kalibrace a vhodných snímků není
 jeho přesnost pro konkrétní kameru ověřená. Neproběhlo ověření souvislého letu.
-Výstup GUIDED vyžaduje vlastní platný navigační odhad ve FC. Převod zpráv byl
-ověřen offline s náhradami ROS; celá ROS/MAVROS/SITL sestava a skutečný let ne.
+Převod zpráv byl ověřen offline s náhradami ROS; celá ROS/MAVROS/SITL sestava a skutečný let ne.
 Uzel sám neodjišťuje motory, nevzlétá ani nemění režim.
-
-[Technické podrobnosti a ROS 2](docs/fungovani.md) · [Vazba na výuku OOP](docs/vyuka.md)
