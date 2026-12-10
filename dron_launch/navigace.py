@@ -4,7 +4,7 @@
 # polohy (x, y, yaw) a aktuální čas. Vrací požadovanou dopřednou, boční
 # a úhlovou rychlost v souřadném systému dronu.
 # Polohu ve skutečném toku dat poskytuje OptickyTok. Uzel ROS 2
-# i offline simulace používají stejný řadič.
+# i testy s připravenými vstupy používají stejný řadič.
 # Datové objekty mají vlastní konstruktor __init__. Stav automatu zůstává
 # uvnitř řadiče; get_stav() jej čte, get_popis_stavu/kroku vracejí text.
 #
