@@ -31,7 +31,7 @@ a letovým kontrolérem.
 Knihovny pro zpracování obrazu nainstaluj z kořene projektu:
 
 ```powershell
-python -m pip install -r requirements.txt
+python -m pip install "numpy>=1.24,<3" "opencv-python-headless>=4.10,<5"
 ```
 
 Pro spuštění základních testů tyto knihovny ani ROS instalovat nemusíš.
