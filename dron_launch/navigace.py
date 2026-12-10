@@ -109,7 +109,7 @@ class NavigaceSadu:
         self._posledni_poloha = None
         self._v_toleranci_od = None
         self._zacatek_faze = 0.0
-        self._dalsi_strana = -1
+        self._smer_presunu = -1  # -1 doprava, +1 doleva v osách dronu.
         self._cile = {}
         self._ceka_na_radek = False
 
@@ -245,7 +245,7 @@ class NavigaceSadu:
         s = math.sin(poloha.yaw)
         vyjezd_x = poloha.x + c * self._nastaveni.vyjezd_m
         vyjezd_y = poloha.y + s * self._nastaveni.vyjezd_m
-        bok = self._dalsi_strana * self._nastaveni.presun_m
+        bok = self._smer_presunu * self._nastaveni.presun_m
         presun_x = vyjezd_x - s * bok
         presun_y = vyjezd_y + c * bok
         otoceny_yaw = poloha.yaw + math.pi
@@ -266,7 +266,7 @@ class NavigaceSadu:
         if stav == Stav.CENTERING:
             self._ceka_na_radek = True
             self._start_volna = None
-            self._dalsi_strana *= -1
+            self._smer_presunu *= -1
 
     def _rid_manevr(self, cas, poloha):  # Řídí rychlosti podle chyby cíle.
         x, y, yaw, dalsi = self._cile[self._stav]
