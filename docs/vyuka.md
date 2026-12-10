@@ -86,3 +86,12 @@ může zahrnovat i další probíranou látku.
   podle chyby polohy. `OptickyTok` kontroluje kvalitu sledovaných bodů
   a převádí výsledek OpenCV na odhad pohybu. Test výpadku kamery
   ověřuje reakci řadiče při ztrátě tohoto odhadu.
+
+## Polymorfní výstup povelů
+
+V `ros_navigace.py` je rodič `VystupPovelu` a potomci `DiagnostickyVystup`
+a `GuidedVystup`. Potomci přes `super()` připraví publisher a přepíšou
+`vytvor_zpravu(povel)`. Rodičovská `odesli()` volá tuto metodu přes `self`,
+takže se použije implementace konkrétního potomka. Diagnostika vytváří
+`TwistStamped`, GUIDED vytváří `PositionTarget`. Tím jsou přímo v projektu
+ukázané dědičnost, přepsání metody a polymorfismus. Není použit `ABC` ani dekorátor.

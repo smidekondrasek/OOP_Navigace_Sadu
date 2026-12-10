@@ -49,9 +49,12 @@ Model letu, test obrazového odhadu a simulovaný průlet již součástí test�
 `NavigaceSadu` zapouzdřuje stav a cíle. `Poloha`, `BocniVzdalenosti` a `Povel`
 předávají data. ROS uzel obsahuje vlastní navigaci a odhad: jde o kompozici.
 `UzelNavigaceSadu(Node)` používá dědičnost a inicializaci předka přes `super()`.
-`rclpy.spin(uzel)` využívá potomka přes rozhraní Node. To je použití společného
-rozhraní; vlastní hierarchii alternativ s přepsanou řídicí metodou projekt nemá.
-Callbacky jsou obsluha událostí, samotné jejich registrování není přepsání metody.
+**Polymorfismus:** `DiagnostickyVystup` a `GuidedVystup` dědí od `VystupPovelu`.
+Oba přepisují `vytvor_zpravu(povel)`: první vytvoří `TwistStamped`, druhý
+`PositionTarget`. Společná `odesli()` zavolá správnou implementaci podle objektu.
+Stejný povel tedy přes společné rozhraní získá podobu potřebnou pro daný výstup.
+Třídy jsou ve stejném modulu `ros_navigace.py`; rozhodování o povolení GUIDED
+zůstává v uzlu. Callbacky jsou obsluha událostí, nikoli automaticky přepsané metody.
 
 ## Stav projektu
 

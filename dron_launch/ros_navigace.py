@@ -11,6 +11,8 @@
 # obnoví odhad pro příští výjezd. Během manévru přeruší navigaci.
 # Uzel dědí od Node a obsahuje řadič a odhad. Jako adaptér převádí
 # zprávy ROS na objekty používané nezávislou navigací a zpět.
+# Potomci VystupPovelu přepisují vytvor_zpravu; společná metoda odesli
+# tak polymorfně odešle diagnostiku nebo rychlostní povel pro MAVROS.
 #
 
 import math
@@ -33,6 +35,55 @@ from .navigace import NavigaceSadu, Povel
 
 def _sekundy(znacka):
     return znacka.sec + znacka.nanosec * 1e-9
+
+
+class VystupPovelu:
+    # Společné odeslání; konkrétní podobu zprávy určí potomek.
+
+    def __init__(self, uzel, typ_zpravy, tema, ramec):
+        self._publisher = uzel.create_publisher(typ_zpravy, tema, 10)
+        self._ramec = ramec
+
+    def vytvor_zpravu(self, povel):
+        raise NotImplementedError("Podobu zprávy musí určit potomek.")
+
+    def odesli(self, povel, ted):
+        zprava = self.vytvor_zpravu(povel)  # Volá implementaci konkrétního potomka.
+        zprava.header.stamp = ted.to_msg()
+        zprava.header.frame_id = self._ramec
+        self._publisher.publish(zprava)
+
+
+class DiagnostickyVystup(VystupPovelu):
+    def __init__(self, uzel, ramec):
+        super().__init__(uzel, TwistStamped, "~/diagnosticky_povel", ramec)
+
+    def vytvor_zpravu(self, povel):  # Přepsaná metoda pro diagnostiku.
+        zprava = TwistStamped()
+        zprava.twist.linear.x = povel.vx
+        zprava.twist.linear.y = povel.vy
+        zprava.twist.angular.z = povel.omega
+        return zprava
+
+
+class GuidedVystup(VystupPovelu):
+    def __init__(self, uzel):
+        super().__init__(uzel, PositionTarget, "/mavros/setpoint_raw/local", "base_link")
+
+    def vytvor_zpravu(self, povel):  # Přepsaná metoda pro MAVROS GUIDED.
+        zprava = PositionTarget()
+        zprava.coordinate_frame = PositionTarget.FRAME_BODY_NED
+        # Aktivní jsou všechny tři rychlosti a yaw_rate.
+        zprava.type_mask = (PositionTarget.IGNORE_PX | PositionTarget.IGNORE_PY
+                            | PositionTarget.IGNORE_PZ | PositionTarget.IGNORE_AFX
+                            | PositionTarget.IGNORE_AFY | PositionTarget.IGNORE_AFZ
+                            | PositionTarget.IGNORE_YAW)
+        # ROS osy FLU převede na FRD/NED až MAVROS.
+        zprava.velocity.x = povel.vx
+        zprava.velocity.y = povel.vy
+        zprava.velocity.z = 0.0
+        zprava.yaw_rate = povel.omega
+        return zprava
 
 
 class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS Node.
@@ -60,7 +111,7 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         self._ridim_fc = False
         self._blokace_fc = ""
         if self._povolit_guided:
-            self._guided_pub = self.create_publisher(PositionTarget, "/mavros/setpoint_raw/local", 10)
+            self._guided_vystup = GuidedVystup(self)
             self._fc_sub = self.create_subscription(State, "/mavros/state", self._stav_fc, 10)
             self._pose_sub = self.create_subscription(
                 PoseStamped, "/mavros/local_position/pose", self._poloha_fc, qos_profile_sensor_data,
@@ -68,7 +119,7 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
         self._ramec = self.declare_parameter("ramec_dronu", "base_link").value
         natoceni = self.declare_parameter("natoceni_lidaru_deg", 0.0).value
         self._natoceni_lidaru = math.radians(natoceni)
-        self._povel_pub = self.create_publisher(TwistStamped, "~/diagnosticky_povel", 10)
+        self._diagnosticky_vystup = DiagnostickyVystup(self, self._ramec)
         self._stav_pub = self.create_publisher(String, "~/stav", 10)
         self._scan_sub = self.create_subscription(
             LaserScan, "/scan", self._scan, qos_profile_sensor_data,
@@ -135,23 +186,6 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
             return "Chybí čerstvá lokální poloha FC; ověř EKF a telemetrii."
         return ""
 
-    def _posli_guided(self, povel, ted):
-        zprava = PositionTarget()
-        zprava.header.stamp = ted.to_msg()
-        zprava.header.frame_id = "base_link"
-        zprava.coordinate_frame = PositionTarget.FRAME_BODY_NED
-        # Použijeme všechny tři rychlosti a yaw_rate, ignorujeme polohu a zrychlení.
-        zprava.type_mask = (PositionTarget.IGNORE_PX | PositionTarget.IGNORE_PY
-                            | PositionTarget.IGNORE_PZ | PositionTarget.IGNORE_AFX
-                            | PositionTarget.IGNORE_AFY | PositionTarget.IGNORE_AFZ
-                            | PositionTarget.IGNORE_YAW)
-        # ROS vstup je FLU (dopředu, doleva, nahoru). Převod na FRD udělá MAVROS.
-        zprava.velocity.x = povel.vx
-        zprava.velocity.y = povel.vy
-        zprava.velocity.z = 0.0  # Nulová svislá rychlost, nejde o vzlet ani přistání.
-        zprava.yaw_rate = povel.omega
-        self._guided_pub.publish(zprava)
-
     def _krok(self):  # Callback pravidelného časovače.
         ted = self.get_clock().now()
         cas = ted.nanoseconds * 1e-9
@@ -177,18 +211,12 @@ class UzelNavigaceSadu(Node):  # Náš uzel dědí komunikační možnosti ROS N
                 self.get_logger().info(self._navigace.HLAVICKA_PRUBEHU)
             self._posledni_popis = popis
 
-        zprava = TwistStamped()
-        zprava.header.stamp = ted.to_msg()
-        zprava.header.frame_id = self._ramec
-        zprava.twist.linear.x = povel.vx
-        zprava.twist.linear.y = povel.vy
-        zprava.twist.angular.z = povel.omega
-        self._povel_pub.publish(zprava)
+        self._diagnosticky_vystup.odesli(povel, ted)
         self._stav_pub.publish(String(data=stav))
         # Při poruše odhadu posíláme nulu; při převzetí pilotem již do FC nevstupujeme.
         odeslat_fc = self._povolit_guided and self._spojeni_guided(cas)
         if odeslat_fc:
-            self._posli_guided(povel, ted)
+            self._guided_vystup.odesli(povel, ted)
         self._kroky_od_vypisu += 1
         if zmena_popisu or self._kroky_od_vypisu >= 20:
             vystup = "ROS diagnostika"

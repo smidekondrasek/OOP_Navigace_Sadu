@@ -37,6 +37,10 @@ Výpadek kamery při centrování umožňuje pokračovat podle LiDARu. Před vý
 ```mermaid
 classDiagram
     Node <|-- UzelNavigaceSadu
+    VystupPovelu <|-- DiagnostickyVystup
+    VystupPovelu <|-- GuidedVystup
+    UzelNavigaceSadu *-- DiagnostickyVystup
+    UzelNavigaceSadu *-- GuidedVystup
     UzelNavigaceSadu *-- NavigaceSadu
     UzelNavigaceSadu *-- OptickyTok
     OptickyTok *-- KalibraceKamery
@@ -58,7 +62,7 @@ Nejde o snímky kamery ani o simulaci pohybu dronu.
 - **Kompozice.** `UzelNavigaceSadu` obsahuje vlastní instance `OptickyTok` a `NavigaceSadu`. Výsledný odhad předá řadiči jako `Poloha`.
 - **Dědičnost.** `UzelNavigaceSadu` dědí od `rclpy.node.Node`. Přes `super().__init__()` inicializuje uzel a zděděnými metodami registruje parametry, odběry, publikování a časovač.
 - **Oddělení odpovědností.** Řadič počítá povely, odhad zpracovává obraz a ROS adaptér převádí zprávy. Testy se obejdou bez ROS i bez modelu letu.
-- **Použití společného rozhraní.** `rclpy.spin(uzel)` pracuje s potomkem přes rozhraní `Node`. Projekt nemá vlastní alternativní potomky s rozdílně přepsanou řídicí metodou. Callback není automaticky přepsaná metoda.
+- **Polymorfismus.** `VystupPovelu.odesli()` zavolá `self.vytvor_zpravu(povel)`. `DiagnostickyVystup` tuto metodu přepisuje pro `TwistStamped`, `GuidedVystup` pro `PositionTarget`. Výběr implementace závisí na konkrétním objektu. Rodič společně zajišťuje časovou značku, rámec a publikování; pokus použít základní třídu bez implementace zprávy skončí `NotImplementedError`. Nejde o zapnutí podpory jiného letového režimu: kontrola GUIDED zůstává stejná.
 
 Konstrukce instancí, metody a dědičnost odpovídají tématům cvičení. [Cvičení OOP na ČVUT](https://github.com/CVUT-FS-12110/Object-Oriented-Programming/tree/master/resources/labs)
 
